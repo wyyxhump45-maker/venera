@@ -120,6 +120,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
                 // Force refresh bypassing cache
                 NetworkCacheManager().clear();
                 comicListKey.currentState!.refresh();
+                NetworkFavoriteIndex(widget.data.key).requestRefresh();
               },
             ),
           ),
@@ -554,14 +555,14 @@ class _FavoriteFolder extends StatelessWidget {
       leadingSliver: SliverAppbar(
         title: Text(title),
         actions: [
-          if (data.key == 'jm')
+          if (NetworkFavoriteIndex.supports(data.key))
             IconButton(
               tooltip: "Refresh".tl,
               icon: const Icon(Icons.refresh),
               onPressed: () {
                 NetworkCacheManager().clear();
                 comicListKey.currentState?.refresh();
-                NetworkFavoriteIndex().requestRefresh();
+                NetworkFavoriteIndex(data.key).requestRefresh();
               },
             ),
           MenuButton(entries: [
