@@ -78,7 +78,7 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   Future reload() async {
     _sources.clear();
-    NetworkFavoriteIndex().reset();
+    NetworkFavoriteIndex.resetAll();
     JsEngine().runCode("ComicSource.sources = {};");
     await doInit();
     notifyListeners();
@@ -91,7 +91,7 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   void remove(String key) {
     _sources.removeWhere((element) => element.key == key);
-    if (key == 'jm') NetworkFavoriteIndex().reset();
+    NetworkFavoriteIndex(key).reset();
     notifyListeners();
   }
 
