@@ -1,7 +1,7 @@
 name: Build Windows installer
 on:
   push:
-    branches: [network-favorite-1.6.3]
+    branches: [multi-source-favorite-1.6.3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,14 +30,14 @@ jobs:
           $iss = @'
           [Setup]
           AppId={{D2FF47A8-63E3-4906-A54D-B835E02A7263}
-          AppName=Venera (Network Favorite Badge)
+          AppName=Venera (Network Favorite Badge - All Sources)
           AppVersion=1.6.3
           DefaultDirName={localappdata}\Programs\Venera-Network-Favorite
           PrivilegesRequired=lowest
           ArchitecturesAllowed=x64compatible
           ArchitecturesInstallIn64BitMode=x64compatible
           OutputDir=build\windows
-          OutputBaseFilename=Venera-1.6.3-Modified-Setup
+          OutputBaseFilename=Venera-1.6.3-All-Sources-Setup
           Compression=lzma
           SolidCompression=yes
           [Files]
@@ -52,6 +52,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: Venera-Windows-Installer
-          path: build/windows/Venera-1.6.3-Modified-Setup.exe
+          name: Venera-All-Sources-Windows-Installer
+          path: build/windows/Venera-1.6.3-All-Sources-Setup.exe
           if-no-files-found: error
