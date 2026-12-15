@@ -23,11 +23,17 @@ class FavoriteData {
   final Future<Res<List<Comic>>> Function(String? next, [String? folder])?
       loadNext;
 
+  final Future<Res<List<Comic>>> Function(String? next, [String? folder])?
+      loadNextForIndex;
+
   /// key-id, value-name
   ///
   /// if comicId is not null, Res.subData is the folders that the comic is in
   final Future<Res<Map<String, String>>> Function([String? comicId])?
       loadFolders;
+
+  final Future<Res<Map<String, String>>> Function([String? comicId])?
+      loadFoldersForIndex;
 
   /// A value of null disables this feature
   final Future<Res<bool>> Function(String key)? deleteFolder;
@@ -49,6 +55,8 @@ class FavoriteData {
     required this.loadComic,
     required this.loadNext,
     this.loadComicForIndex,
+    this.loadNextForIndex,
+    this.loadFoldersForIndex,
     this.loadFolders,
     this.deleteFolder,
     this.addFolder,
