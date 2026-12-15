@@ -196,7 +196,7 @@ class ComicTile extends StatelessWidget {
       ],
     );
     }
-    if (showFavorite && comic.sourceKey == 'jm') {
+    if (showFavorite && NetworkFavoriteIndex.supports(comic.sourceKey)) {
       return _NetworkFavoriteTile(comic: comic, child: child, overlay: overlay);
     }
     return overlay(child, showFavorite && LocalFavoritesManager()
@@ -1665,7 +1665,7 @@ class SimpleComicTile extends StatelessWidget {
       child: child,
     );
 
-    if (comic.sourceKey == 'jm' &&
+    if (NetworkFavoriteIndex.supports(comic.sourceKey) &&
         appdata.settings['showFavoriteStatusOnTile'] == true) {
       child = _NetworkFavoriteTile(
         comic: comic,
@@ -1746,7 +1746,7 @@ class _NetworkFavoriteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final index = NetworkFavoriteIndex();
+    final index = NetworkFavoriteIndex(comic.sourceKey);
     return ListenableBuilder(
       listenable: index,
       child: child,
