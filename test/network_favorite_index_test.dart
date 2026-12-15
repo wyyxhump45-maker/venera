@@ -7,10 +7,10 @@ import 'package:venera/foundation/res.dart';
 Comic item(String id) => Comic('Test', '', id, null, null, '', 'jm', null, null);
 
 class TestSource implements ComicSource {
-  TestSource(String account, this.favoriteData, {this.loadComicInfo})
+  TestSource(String account, this.favoriteData, {this.loadComicInfo, this.key = 'jm'})
       : data = {'account': [account, 'test-only']};
   @override
-  final String key = 'jm';
+  final String key;
   @override
   Map<String, dynamic> data;
   @override
@@ -35,7 +35,11 @@ void main() {
     manager.remove('jm');
     index.reset();
   });
-  tearDown(() => manager.remove('jm'));
+  tearDown(() {
+    for (final key in ['jm', 'source-a', 'source-b', 'source-c']) {
+      manager.remove(key);
+    }
+  });
 
   testWidgets('one paginated scan shared by all thumbnails', (tester) async {
     final pages = <int>[];
@@ -113,4 +117,82 @@ void main() {
     await tester.pump();
     expect(index.isFavorite('1'), isTrue);
   });
+
+  testWidgets('identical IDs in two sources do not share a badge', (tester) async {
+    FavoriteData sourcePages(String key, String id) => FavoriteData(
+      key: key, title: key, multiFolder: false,
+      loadComic: null, loadNext: null,
+      loadComicForIndex: (page, [folder]) async =>
+          Res<List<Comic>>([Comic('Test', '', id, null, null, '', key, null, null)], subData: 1),
+    );
+    manager.add(TestSource('same-user', sourcePages('source-a', '99'), key: 'source-a'));
+    manager.add(TestSource('same-user', sourcePages('source-b', '88'), key: 'source-b'));
+    final a = NetworkFavoriteIndex('source-a');
+    final b = NetworkFavoriteIndex('source-b');
+    a.ensureLoaded();
+    b.ensureLoaded();
+    await tester.pump();
+    expect(a.isFavorite('99'), isTrue);
+    expect(b.isFavorite('99'), isFalse);
+    expect(b.isFavorite('88'), isTrue);
+    manager.remove('source-a');
+    expect(a.isFavorite('99'), isFalse);
+    expect(b.isFavorite('88'), isTrue);
+  });
+
+  testWidgets('cursor source with cookie login', (tester) async {
+    final seen = <String?>[];
+    final source = TestSource('unused', FavoriteData(
+      key: 'source-c', title: 'Test', multiFolder: false,
+      loadComic: null, loadNext: null,
+      loadNextForIndex: (String? next, [String? folder]) async {
+        seen.add(next);
+        return Res<List<Comic>>([item(next == null ? '11' : '22')],
+          subData: next == null ? 'page2' : null);
+      },
+    ), key: 'source-c');
+    source.data['account'] = 'ok';
+    manager.add(source);
+    final c = NetworkFavoriteIndex('source-c');
+    c.ensureLoaded();
+    await tester.pump();
+    expect(seen, [null]);
+    expect(c.isFavorite('11'), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    expect(seen, [null, 'page2']);
+    expect(c.isFavorite('22'), isTrue);
+    c.reset();
+    expect(c.isFavorite('11'), isFalse);
+  });
+
+  testWidgets('multiple folders are indexed without hardcoded JM folder ID', (tester) async {
+    final seen = <String?>[];
+    manager.add(TestSource('account', FavoriteData(
+      key: 'source-a', title: 'Test', multiFolder: true,
+      loadComic: null, loadNext: null,
+      loadFoldersForIndex: ([id]) async => const Res<Map<String, String>>({'a':'A','b':'B'}),
+      loadComicForIndex: (int page, [String? folder]) async {
+        seen.add(folder);
+        return Res<List<Comic>>([item(folder == 'a' ? '1' : '2')], subData: 1);
+      },
+    ), key: 'source-a'));
+    final a = NetworkFavoriteIndex('source-a');
+    a.ensureLoaded();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(seen, ['a']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(seen, ['a', 'b']);
+    expect(a.isFavorite('1'), isTrue);
+    expect(a.isFavorite('2'), isTrue);
+  });
+
+  test('unsupported source does not request favorites', () {
+    manager.add(TestSource('account', const FavoriteData(
+      key: 'source-b', title: 'Test', multiFolder: false,
+      loadComic: null, loadNext: null,
+    ), key: 'source-b'));
+    expect(NetworkFavoriteIndex.supports('source-b'), isFalse);
+  });
+
 }
