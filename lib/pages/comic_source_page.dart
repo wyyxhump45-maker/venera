@@ -1227,6 +1227,7 @@ class _LoginPageState extends State<_LoginPage> {
       widget.config.validateCookies!(cookies).then((value) {
         if (value) {
           widget.source.data['account'] = 'ok';
+          NetworkFavoriteIndex(widget.source.key).reset();
           widget.source.saveData();
           context.pop();
         } else {
@@ -1283,6 +1284,7 @@ class _LoginPageState extends State<_LoginPage> {
     );
     if (success) {
       widget.source.data['account'] = 'ok';
+      NetworkFavoriteIndex(widget.source.key).reset();
       widget.source.saveData();
       context.pop();
     }
@@ -1301,6 +1303,7 @@ class _LoginPageState extends State<_LoginPage> {
     void onClose() {
       if (success) {
         widget.source.data['account'] = 'ok';
+        NetworkFavoriteIndex(widget.source.key).reset();
         widget.source.saveData();
         context.pop();
       }
