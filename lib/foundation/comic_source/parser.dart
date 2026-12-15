@@ -213,9 +213,9 @@ class ComicSourceParser {
           var source = ComicSource.find(_key!)!;
           final previousAccount = NetworkFavoriteIndex.accountName(source);
           source.data["account"] = <String>[account, pwd];
-          if (_key == 'jm' && previousAccount != account) {
+          if (previousAccount != NetworkFavoriteIndex.accountName(source)) {
             NetworkCacheManager().clear();
-            NetworkFavoriteIndex().reset();
+            NetworkFavoriteIndex(_key!).reset();
           }
           source.saveData();
           return const Res(true);
@@ -227,10 +227,8 @@ class ComicSourceParser {
     }
 
     void logout() {
-      if (_key == 'jm') {
-        NetworkCacheManager().clear();
-        NetworkFavoriteIndex().reset();
-      }
+      NetworkCacheManager().clear();
+      NetworkFavoriteIndex(_key!).reset();
       JsEngine().runCode("ComicSource.sources.$_key.account.logout()");
     }
 
@@ -850,10 +848,10 @@ class ComicSourceParser {
       final source = ComicSource.find(_key!);
       final account = NetworkFavoriteIndex.accountName(source);
       final result = await retryZone(func);
-      if (_key == 'jm' && result.success && source != null &&
+      if (result.success && source != null &&
           account != null && account == NetworkFavoriteIndex.accountName(source) &&
           identical(source, ComicSource.find(_key!))) {
-        NetworkFavoriteIndex().verifyMutation(source, comicId);
+        NetworkFavoriteIndex(source.key).verifyMutation(source, comicId);
       }
       return result;
     }
@@ -862,6 +860,7 @@ class ComicSourceParser {
     Future<Res<List<Comic>>> Function(int page, [String? folder])? loadComicForIndex;
 
     Future<Res<List<Comic>>> Function(String? next, [String? folder])? loadNext;
+    Future<Res<List<Comic>>> Function(String? next, [String? folder])? loadNextForIndex;
 
     if (_checkExists("favorites.loadComics")) {
       Future<Res<List<Comic>>> fetchPage(int page, [String? folder]) async {
@@ -887,8 +886,7 @@ class ComicSourceParser {
     }
 
     if (_checkExists("favorites.loadNext")) {
-      loadNext = (String? next, [String? folder]) async {
-        Future<Res<List<Comic>>> func() async {
+      Future<Res<List<Comic>>> fetchNext(String? next, [String? folder]) async {
           try {
             var res = await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.loadNext(
@@ -905,21 +903,20 @@ class ComicSourceParser {
             Log.error("Network", "$e\n$s");
             return Res.error(e.toString());
           }
-        }
-
-        return retryZone(func);
-      };
+      }
+      loadNextForIndex = fetchNext;
+      loadNext = (String? next, [String? folder]) => retryZone(() => fetchNext(next, folder));
     }
 
     Future<Res<Map<String, String>>> Function([String? comicId])? loadFolders;
+    Future<Res<Map<String, String>>> Function([String? comicId])? loadFoldersForIndex;
 
     Future<Res<bool>> Function(String name)? addFolder;
 
     Future<Res<bool>> Function(String key)? deleteFolder;
 
     if (multiFolder) {
-      loadFolders = ([String? comicId]) async {
-        Future<Res<Map<String, String>>> func() async {
+      Future<Res<Map<String, String>>> fetchFolders([String? comicId]) async {
           try {
             var res = await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.loadFolders(${jsonEncode(comicId)})
@@ -933,10 +930,9 @@ class ComicSourceParser {
             Log.error("Network", "$e\n$s");
             return Res.error(e.toString());
           }
-        }
-
-        return retryZone(func);
-      };
+      }
+      loadFoldersForIndex = fetchFolders;
+      loadFolders = ([String? comicId]) => retryZone(() => fetchFolders(comicId));
       if (_checkExists("favorites.addFolder")) {
         addFolder = (name) async {
           try {
@@ -956,7 +952,7 @@ class ComicSourceParser {
             await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.deleteFolder(${jsonEncode(key)})
           """);
-            if (_key == 'jm') NetworkFavoriteIndex().reset();
+            NetworkFavoriteIndex(_key!).reset();
             return const Res(true);
           } catch (e, s) {
             Log.error("Network", "$e\n$s");
@@ -973,6 +969,9 @@ class ComicSourceParser {
       loadComic: loadComic,
       loadNext: loadNext,
       loadComicForIndex: loadComicForIndex,
+      loadNextForIndex: loadNextForIndex,
+      loadFoldersForIndex: loadFoldersForIndex,
+      allFavoritesId: _getValue('favorites.allFavoritesId')?.toString(),
       loadFolders: loadFolders,
       addFolder: addFolder,
       deleteFolder: deleteFolder,
