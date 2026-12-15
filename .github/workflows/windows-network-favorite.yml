@@ -1,5 +1,7 @@
 name: Build Windows installer
 on:
+  push:
+    branches: [network-favorite-1.6.3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -8,20 +10,45 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          choco install yq -y
-          choco install innosetup -y --no-progress
-          pip install httpx
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
           architecture: x64
+      - run: rustup show
       - run: flutter pub get
       - run: flutter test test/network_favorite_index_test.dart
-      - run: python windows/build.py
+      - run: flutter build windows --release
+      - name: Package installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $iss = @'
+          [Setup]
+          AppId={{D2FF47A8-63E3-4906-A54D-B835E02A7263}
+          AppName=Venera (Network Favorite Badge)
+          AppVersion=1.6.3
+          DefaultDirName={localappdata}\Programs\Venera-Network-Favorite
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          OutputDir=build\windows
+          OutputBaseFilename=Venera-1.6.3-Modified-Setup
+          Compression=lzma
+          SolidCompression=yes
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{autoprograms}\Venera Network Favorite"; Filename: "{app}\venera.exe"
+          [Run]
+          Filename: "{app}\venera.exe"; Flags: nowait postinstall skipifsilent
+          '@
+          Set-Content -Path installer.iss -Value $iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: Venera-Windows-Installer
-          path: build/windows/Venera-*.exe
+          path: build/windows/Venera-1.6.3-Modified-Setup.exe
           if-no-files-found: error
