@@ -1,0 +1,52 @@
+name: Build Android APK
+on:
+  push:
+    branches: [multi-source-favorite-android-1.6.3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+      - name: Configure Android NDK and Rust
+        run: |
+          sdkmanager "ndk;28.0.13004108"
+          rustup target add aarch64-linux-android
+      - run: flutter pub get
+      - run: flutter test test/network_favorite_index_test.dart
+      - name: Create temporary signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/venera-modified.jks" -storepass "$password" -keypass "$password" -alias venera-modified -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Venera Modified Build"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=venera-modified\nkeyPassword=%s\n' "$RUNNER_TEMP/venera-modified.jks" "$password" "$password" > android/key.properties
+      - name: Build signed Android ARM64 APK
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Verify and stage APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" verify --verbose "$apk"
+          mkdir -p dist
+          cp "$apk" dist/Venera-1.6.3-All-Sources-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-All-Sources-Android-APK
+          path: dist/Venera-1.6.3-All-Sources-arm64.apk
+          if-no-files-found: error
