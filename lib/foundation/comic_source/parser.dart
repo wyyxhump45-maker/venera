@@ -836,7 +836,7 @@ class ComicSourceParser {
         try {
           await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.addOrDelFavorite(
-              ${jsonEncode(comicId)}, ${jsonEncode(folderId)}, ${jsonEncode(isAdding)})
+              ${jsonEncode(comicId)}, ${jsonEncode(folderId)}, ${jsonEncode(isAdding)}, ${jsonEncode(favId)})
           """);
           return const Res(true);
         } catch (e, s) {
@@ -971,7 +971,9 @@ class ComicSourceParser {
       loadComicForIndex: loadComicForIndex,
       loadNextForIndex: loadNextForIndex,
       loadFoldersForIndex: loadFoldersForIndex,
-      allFavoritesId: _getValue('favorites.allFavoritesId')?.toString(),
+      allFavoritesId: _checkExists('favorites.allFavoritesId')
+          ? _getValue('favorites.allFavoritesId').toString()
+          : null,
       loadFolders: loadFolders,
       addFolder: addFolder,
       deleteFolder: deleteFolder,
