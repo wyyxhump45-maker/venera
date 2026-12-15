@@ -138,10 +138,7 @@ class ComicTile extends StatelessWidget {
         ? _buildDetailedMode(context)
         : _buildBriefMode(context);
 
-    var isFavorite = appdata.settings['showFavoriteStatusOnTile']
-        ? LocalFavoritesManager()
-            .isExist(comic.id, ComicType(comic.sourceKey.hashCode))
-        : false;
+    final showFavorite = appdata.settings['showFavoriteStatusOnTile'] == true;
     var history = appdata.settings['showHistoryStatusOnTile']
         ? HistoryManager().find(comic.id, ComicType(comic.sourceKey.hashCode))
         : null;
@@ -149,6 +146,7 @@ class ComicTile extends StatelessWidget {
       history!.page = 1;
     }
 
+    Widget overlay(Widget child, bool isFavorite) {
     if (!isFavorite && history == null) {
       return child;
     }
@@ -197,6 +195,12 @@ class ComicTile extends StatelessWidget {
         )
       ],
     );
+    }
+    if (showFavorite && comic.sourceKey == 'jm') {
+      return _NetworkFavoriteTile(comic: comic, child: child, overlay: overlay);
+    }
+    return overlay(child, showFavorite && LocalFavoritesManager()
+        .isExist(comic.id, ComicType(comic.sourceKey.hashCode)));
   }
 
   Widget buildImage(BuildContext context) {
@@ -1661,6 +1665,30 @@ class SimpleComicTile extends StatelessWidget {
       child: child,
     );
 
+    if (comic.sourceKey == 'jm' &&
+        appdata.settings['showFavoriteStatusOnTile'] == true) {
+      child = _NetworkFavoriteTile(
+        comic: comic,
+        child: child,
+        overlay: (cover, favorite) => favorite
+            ? Stack(children: [
+                cover,
+                Positioned(
+                  left: 4,
+                  top: 4,
+                  child: IgnorePointer(child: Container(
+                    width: 24, height: 24,
+                    decoration: BoxDecoration(color: Colors.green,
+                      borderRadius: BorderRadius.circular(4)),
+                    child: const Icon(Icons.bookmark_rounded,
+                      color: Colors.white, size: 16),
+                  )),
+                ),
+              ])
+            : cover,
+      );
+    }
+
     if (heroID != null) {
       child = Hero(
         tag: "cover$heroID",
@@ -1706,5 +1734,26 @@ class SimpleComicTile extends StatelessWidget {
     }
 
     return child;
+  }
+}
+
+class _NetworkFavoriteTile extends StatelessWidget {
+  const _NetworkFavoriteTile({required this.comic, required this.child,
+    required this.overlay});
+  final Comic comic;
+  final Widget child;
+  final Widget Function(Widget child, bool favorite) overlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final index = NetworkFavoriteIndex();
+    return ListenableBuilder(
+      listenable: index,
+      child: child,
+      builder: (context, child) {
+        index.ensureLoaded();
+        return overlay(child!, index.isFavorite(comic.id));
+      },
+    );
   }
 }
