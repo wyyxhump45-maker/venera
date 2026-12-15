@@ -17,6 +17,9 @@ class FavoriteData {
   final Future<Res<List<Comic>>> Function(int page, [String? folder])?
       loadComic;
 
+  final Future<Res<List<Comic>>> Function(int page, [String? folder])?
+      loadComicForIndex;
+
   final Future<Res<List<Comic>>> Function(String? next, [String? folder])?
       loadNext;
 
@@ -45,6 +48,7 @@ class FavoriteData {
     required this.multiFolder,
     required this.loadComic,
     required this.loadNext,
+    this.loadComicForIndex,
     this.loadFolders,
     this.deleteFolder,
     this.addFolder,
