@@ -26,6 +26,13 @@ jobs:
       - run: flutter test test/network_favorite_index_test.dart
       - name: Build iOS device application without signing
         run: flutter build ios --release --no-codesign
+      - name: Preserve compiled iOS app
+        run: tar -czf build/ios/Runner-app-backup.tar.gz -C build/ios/iphoneos Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-iOS-Compiled-App-Backup
+          path: build/ios/Runner-app-backup.tar.gz
+          if-no-files-found: error
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
@@ -34,11 +41,11 @@ jobs:
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
           test -f "$app/$executable"
           lipo -info "$app/$executable"
-          lipo -verify_arch arm64 "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
           mkdir -p build/ios/unsigned/Payload
           ditto "$app" build/ios/unsigned/Payload/Runner.app
           cd build/ios/unsigned
-          ditto -c -k --keepParent Payload Venera-1.6.3-All-Sources-Unsigned.ipa
+          zip -qry Venera-1.6.3-All-Sources-Unsigned.ipa Payload
           unzip -t Venera-1.6.3-All-Sources-Unsigned.ipa
           unzip -Z1 Venera-1.6.3-All-Sources-Unsigned.ipa > ipa-contents.txt
           grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
