@@ -8,6 +8,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_qjs/flutter_qjs.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/network/cache.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
@@ -25,6 +27,7 @@ import '../log.dart';
 part 'category.dart';
 
 part 'favorites.dart';
+part 'network_favorite_index.dart';
 
 part 'parser.dart';
 
@@ -75,6 +78,7 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   Future reload() async {
     _sources.clear();
+    NetworkFavoriteIndex().reset();
     JsEngine().runCode("ComicSource.sources = {};");
     await doInit();
     notifyListeners();
@@ -87,6 +91,7 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   void remove(String key) {
     _sources.removeWhere((element) => element.key == key);
+    if (key == 'jm') NetworkFavoriteIndex().reset();
     notifyListeners();
   }
 
