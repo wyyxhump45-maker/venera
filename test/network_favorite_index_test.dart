@@ -39,10 +39,11 @@ void main() {
 
   testWidgets('one paginated scan shared by all thumbnails', (tester) async {
     final pages = <int>[];
-    final source = TestSource('account-a', fakePages((page, [folder]) async {
-      expect(folder, '0');
+    final folders = <String?>[];
+    final source = TestSource('account-a', fakePages((int page, [String? folder]) async {
       pages.add(page);
-      return Res([item('$page')], subData: 2);
+      folders.add(folder);
+      return Res<List<Comic>>([item('$page')], subData: 2);
     }));
     manager.add(source);
     for (var i = 0; i < 30; i++) {
@@ -50,10 +51,12 @@ void main() {
     }
     await tester.pump();
     expect(pages, [1]);
+    expect(folders, ['0']);
     expect(index.isFavorite('jm1'), isTrue);
     expect(index.isFavorite('2'), isFalse);
     await tester.pump(const Duration(seconds: 2));
     expect(pages, [1, 2]);
+    expect(folders, ['0', '0']);
     expect(index.isFavorite('2'), isTrue);
     expect(index.isFavorite('3'), isFalse);
   });
