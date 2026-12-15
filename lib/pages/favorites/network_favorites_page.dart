@@ -554,6 +554,16 @@ class _FavoriteFolder extends StatelessWidget {
       leadingSliver: SliverAppbar(
         title: Text(title),
         actions: [
+          if (data.key == 'jm')
+            IconButton(
+              tooltip: "Refresh".tl,
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                NetworkCacheManager().clear();
+                comicListKey.currentState?.refresh();
+                NetworkFavoriteIndex().requestRefresh();
+              },
+            ),
           MenuButton(entries: [
             MenuEntry(
               icon: Icons.sync,
