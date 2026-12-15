@@ -1,47 +1,65 @@
 part of 'comic_source.dart';
 
-/// Shared, read-only in-memory network favorite index for the JM source.
+/// Read-only favorite indices keyed by source, never by comic ID alone.
 class NetworkFavoriteIndex extends ChangeNotifier {
-  NetworkFavoriteIndex._();
-  static final _instance = NetworkFavoriteIndex._();
-  factory NetworkFavoriteIndex() => _instance;
+  NetworkFavoriteIndex._(this.sourceKey);
+  final String sourceKey;
+  static final _indices = <String, NetworkFavoriteIndex>{};
+  factory NetworkFavoriteIndex([String sourceKey = 'jm']) =>
+      _indices.putIfAbsent(sourceKey, () => NetworkFavoriteIndex._(sourceKey));
+
+  static void resetAll() {
+    for (final index in _indices.values.toList()) {
+      index.reset();
+    }
+  }
+
+  static bool supports(String key) {
+    final data = ComicSource.find(key)?.favoriteData;
+    return data != null &&
+        (data.loadComicForIndex != null || data.loadNextForIndex != null) &&
+        (!data.multiFolder || key == 'jm' ||
+            data.allFavoritesId != null || data.loadFoldersForIndex != null);
+  }
+
   static const _pageDelay = Duration(seconds: 2);
   static const _refreshInterval = Duration(minutes: 30);
   static const _errorInterval = Duration(minutes: 10);
   static const _maxPages = 250;
-
   ComicSource? _source;
   String? _account;
   int _generation = 0;
   bool _scheduled = false;
   bool _running = false;
+  bool _refreshRequested = false;
   DateTime _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
   final Set<String> _ids = {};
   final Map<String, bool?> _overrides = {};
   final Map<String, int> _mutationRevisions = {};
   int _revision = 0;
 
+  // The application stores 'ok' for webview/cookie login, and a list
+  // for password login. Never store or log the password/cookie itself.
   static String? accountName(ComicSource? source) {
     final account = source?.data['account'];
     if (account is List && account.isNotEmpty && account.first is String) {
       final name = account.first as String;
-      return name.isEmpty ? null : name;
+      return name.isEmpty ? null : 'user:$name';
     }
-    return null;
+    return account == 'ok' ? 'webview-session' : null;
   }
 
-  static String _normalize(String id) =>
-      id.startsWith('jm') ? id.substring(2) : id;
+  String _normalize(String id) =>
+      sourceKey == 'jm' && id.startsWith('jm') ? id.substring(2) : id;
   bool get _enabled => appdata.settings['showFavoriteStatusOnTile'] == true;
 
   bool _matches(ComicSource source, String account, int generation) =>
-      _generation == generation &&
-      identical(_source, source) &&
-      identical(ComicSource.find('jm'), source) &&
+      _generation == generation && identical(_source, source) &&
+      identical(ComicSource.find(sourceKey), source) &&
       _account == account && accountName(source) == account;
 
   bool isFavorite(String id) {
-    final source = ComicSource.find('jm');
+    final source = ComicSource.find(sourceKey);
     final account = accountName(source);
     if (source == null || account == null ||
         !identical(source, _source) || _account != account) return false;
@@ -56,24 +74,23 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     _ids.clear();
     _overrides.clear();
     _mutationRevisions.clear();
+    _refreshRequested = false;
     _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
     notifyListeners();
   }
 
   void ensureLoaded() {
-    final source = ComicSource.find('jm');
+    final source = ComicSource.find(sourceKey);
     final account = accountName(source);
     if (!_enabled || source == null || account == null ||
-        source.favoriteData?.loadComicForIndex == null || _scheduled || _running) {
-      return;
-    }
+        !supports(sourceKey) || _scheduled || _running) return;
     if (identical(source, _source) && _account == account &&
         DateTime.now().isBefore(_nextRefresh)) return;
     _scheduled = true;
     scheduleMicrotask(() {
       _scheduled = false;
-      if (!_enabled || _running || !identical(ComicSource.find('jm'), source) ||
-          accountName(source) != account) return;
+      if (!_enabled || _running || !identical(ComicSource.find(sourceKey), source) ||
+          accountName(source) != account || !supports(sourceKey)) return;
       if (identical(source, _source) && _account == account &&
           DateTime.now().isBefore(_nextRefresh)) return;
       unawaited(_scan(source, account));
@@ -81,7 +98,10 @@ class NetworkFavoriteIndex extends ChangeNotifier {
   }
 
   void requestRefresh() {
-    if (_running) return;
+    if (_running) {
+      _refreshRequested = true;
+      return;
+    }
     _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
     ensureLoaded();
   }
@@ -99,47 +119,82 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     final generation = _generation;
     _ids.clear();
     _overrides.removeWhere((id, _) => !_mutationRevisions.containsKey(id));
-    NetworkCacheManager().clear();
     _nextRefresh = DateTime.now().add(_errorInterval);
     var complete = false;
+    var requests = 0;
+    bool active() => _enabled && _matches(source, account, generation);
     notifyListeners();
     try {
-      final fetch = source.favoriteData!.loadComicForIndex!;
-      for (var page = 1; page <= _maxPages; page++) {
-        if (!_enabled || !_matches(source, account, generation)) break;
-        final res = await fetch(page, '0');
-        if (!_matches(source, account, generation) || !_enabled) break;
-        if (res.error) {
-          Log.warning('Network favorite index', 'Page $page failed; scan stopped.');
-          break;
-        }
-        final maxPage = res.subData;
-        if (maxPage is! num || !maxPage.isFinite || maxPage < 0 ||
-            maxPage != maxPage.roundToDouble()) break;
-        _ids.addAll(res.data.map((comic) => _normalize(comic.id)));
-        notifyListeners();
-        if (page >= maxPage) {
-          complete = true;
-          break;
-        }
-        if (res.data.isEmpty) break;
-        if (page < _maxPages) await Future<void>.delayed(_pageDelay);
+      NetworkCacheManager().clear();
+      final data = source.favoriteData!;
+      final folders = <String?>[];
+      if (!data.multiFolder) {
+        folders.add(null);
+      } else if (sourceKey == 'jm') {
+        folders.add('0');
+      } else if (data.allFavoritesId != null) {
+        folders.add(data.allFavoritesId);
+      } else {
+        final result = await data.loadFoldersForIndex!();
+        if (!active() || result.error) return;
+        folders.addAll(result.data.keys);
+        if (folders.isNotEmpty) await Future<void>.delayed(_pageDelay);
       }
+
+      for (final folder in folders) {
+        var page = 1;
+        String? next;
+        final cursors = <String>{};
+        while (true) {
+          if (!active() || requests >= _maxPages) return;
+          if (requests > 0) await Future<void>.delayed(_pageDelay);
+          if (!active()) return;
+          requests++;
+          final fetch = data.loadComicForIndex;
+          final res = fetch != null
+              ? await fetch(page, folder)
+              : await data.loadNextForIndex!(next, folder);
+          if (!active()) return;
+          if (res.error) {
+            Log.warning('Network favorite index', 'Favorite page failed; scan stopped.');
+            return;
+          }
+          _ids.addAll(res.data.map((comic) => _normalize(comic.id)));
+          notifyListeners();
+          if (fetch != null) {
+            final maxPage = res.subData;
+            if (res.data.isEmpty) break;
+            if (maxPage is num && maxPage.isFinite && maxPage >= 0 &&
+                page >= maxPage) break;
+            page++;
+          } else {
+            final cursor = res.subData;
+            if (cursor == null || cursor == '') break;
+            if (cursor is! String || !cursors.add(cursor)) return;
+            next = cursor;
+          }
+        }
+      }
+      complete = true;
     } catch (_) {
       Log.warning('Network favorite index', 'Scan stopped unexpectedly.');
     } finally {
       _running = false;
       if (_matches(source, account, generation)) {
         _nextRefresh = DateTime.now().add(complete ? _refreshInterval : _errorInterval);
+        if (_refreshRequested) {
+          _refreshRequested = false;
+          _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
+        }
       }
       notifyListeners();
     }
   }
 
   void verifyMutation(ComicSource source, String id) {
-    if (!_enabled || source.key != 'jm' || source.loadComicInfo == null) return;
+    if (!_enabled || source.key != sourceKey || !supports(sourceKey)) return;
     final account = accountName(source);
-    if (account == null || !identical(ComicSource.find('jm'), source)) return;
+    if (account == null || !identical(ComicSource.find(sourceKey), source)) return;
     if (!identical(_source, source) || _account != account) {
       reset();
       _source = source;
@@ -156,18 +211,28 @@ class NetworkFavoriteIndex extends ChangeNotifier {
 
   Future<void> _verify(ComicSource source, String account, int generation,
       String id, int revision) async {
+    var confirmed = false;
     try {
-      NetworkCacheManager().clear();
-      final result = await source.loadComicInfo!(id);
-      if (!_matches(source, account, generation) ||
-          _mutationRevisions[id] != revision) return;
-      if (result.success) _overrides[id] = result.data.isFavorite;
+      final load = source.loadComicInfo;
+      if (load != null) {
+        NetworkCacheManager().clear();
+        final result = await load(id);
+        if (!_matches(source, account, generation) ||
+            _mutationRevisions[id] != revision) return;
+        if (result.success && result.data.isFavorite != null) {
+          _overrides[id] = result.data.isFavorite;
+          confirmed = true;
+        }
+      }
     } catch (_) {
-      // Unknown if confirmation fails.
+      // Do not mark a failed lookup as a confirmed favorite.
     } finally {
       if (_matches(source, account, generation) &&
           _mutationRevisions[id] == revision) {
         _mutationRevisions.remove(id);
+        if (!confirmed) {
+          requestRefresh();
+        }
         notifyListeners();
       }
     }
