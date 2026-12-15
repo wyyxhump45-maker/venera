@@ -20,6 +20,9 @@ jobs:
           flutter-version-file: pubspec.yaml
           architecture: x64
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Configure Android NDK and Rust
         run: |
           sdkmanager "ndk;28.0.13004108"
