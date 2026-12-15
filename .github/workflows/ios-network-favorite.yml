@@ -34,12 +34,15 @@ jobs:
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
           test -f "$app/$executable"
           lipo -info "$app/$executable"
+          lipo -verify_arch arm64 "$app/$executable"
           mkdir -p build/ios/unsigned/Payload
           ditto "$app" build/ios/unsigned/Payload/Runner.app
           cd build/ios/unsigned
-          ditto -c -k --sequesterRsrc Payload Venera-1.6.3-All-Sources-Unsigned.ipa
+          ditto -c -k --keepParent Payload Venera-1.6.3-All-Sources-Unsigned.ipa
           unzip -t Venera-1.6.3-All-Sources-Unsigned.ipa
-          unzip -Z1 Venera-1.6.3-All-Sources-Unsigned.ipa | grep -F 'Payload/Runner.app/Info.plist'
+          unzip -Z1 Venera-1.6.3-All-Sources-Unsigned.ipa > ipa-contents.txt
+          grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
+          grep -Fx "Payload/Runner.app/$executable" ipa-contents.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Venera-All-Sources-iOS-Unsigned
