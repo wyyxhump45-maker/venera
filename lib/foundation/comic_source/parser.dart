@@ -211,7 +211,12 @@ class ComicSourceParser {
           ${jsonEncode(pwd)})
         """);
           var source = ComicSource.find(_key!)!;
+          final previousAccount = NetworkFavoriteIndex.accountName(source);
           source.data["account"] = <String>[account, pwd];
+          if (_key == 'jm' && previousAccount != account) {
+            NetworkCacheManager().clear();
+            NetworkFavoriteIndex().reset();
+          }
           source.saveData();
           return const Res(true);
         } catch (e, s) {
@@ -222,6 +227,10 @@ class ComicSourceParser {
     }
 
     void logout() {
+      if (_key == 'jm') {
+        NetworkCacheManager().clear();
+        NetworkFavoriteIndex().reset();
+      }
       JsEngine().runCode("ComicSource.sources.$_key.account.logout()");
     }
 
@@ -838,16 +847,24 @@ class ComicSourceParser {
         }
       }
 
-      return retryZone(func);
+      final source = ComicSource.find(_key!);
+      final account = NetworkFavoriteIndex.accountName(source);
+      final result = await retryZone(func);
+      if (_key == 'jm' && result.success && source != null &&
+          account != null && account == NetworkFavoriteIndex.accountName(source) &&
+          identical(source, ComicSource.find(_key!))) {
+        NetworkFavoriteIndex().verifyMutation(source, comicId);
+      }
+      return result;
     }
 
     Future<Res<List<Comic>>> Function(int page, [String? folder])? loadComic;
+    Future<Res<List<Comic>>> Function(int page, [String? folder])? loadComicForIndex;
 
     Future<Res<List<Comic>>> Function(String? next, [String? folder])? loadNext;
 
     if (_checkExists("favorites.loadComics")) {
-      loadComic = (int page, [String? folder]) async {
-        Future<Res<List<Comic>>> func() async {
+      Future<Res<List<Comic>>> fetchPage(int page, [String? folder]) async {
           try {
             var res = await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.loadComics(
@@ -864,10 +881,9 @@ class ComicSourceParser {
             Log.error("Network", "$e\n$s");
             return Res.error(e.toString());
           }
-        }
-
-        return retryZone(func);
-      };
+      }
+      loadComicForIndex = fetchPage;
+      loadComic = (int page, [String? folder]) => retryZone(() => fetchPage(page, folder));
     }
 
     if (_checkExists("favorites.loadNext")) {
@@ -940,6 +956,7 @@ class ComicSourceParser {
             await JsEngine().runCode("""
             ComicSource.sources.$_key.favorites.deleteFolder(${jsonEncode(key)})
           """);
+            if (_key == 'jm') NetworkFavoriteIndex().reset();
             return const Res(true);
           } catch (e, s) {
             Log.error("Network", "$e\n$s");
@@ -955,6 +972,7 @@ class ComicSourceParser {
       multiFolder: multiFolder,
       loadComic: loadComic,
       loadNext: loadNext,
+      loadComicForIndex: loadComicForIndex,
       loadFolders: loadFolders,
       addFolder: addFolder,
       deleteFolder: deleteFolder,
