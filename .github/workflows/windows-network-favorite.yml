@@ -1,0 +1,27 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          choco install yq -y
+          choco install innosetup -y --no-progress
+          pip install httpx
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+      - run: flutter pub get
+      - run: flutter test test/network_favorite_index_test.dart
+      - run: python windows/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-Windows-Installer
+          path: build/windows/Venera-*.exe
+          if-no-files-found: error
