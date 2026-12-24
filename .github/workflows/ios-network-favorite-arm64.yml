@@ -1,0 +1,57 @@
+name: Build unsigned iOS IPA (ARM64 runner)
+on:
+  push:
+    branches: [multi-source-favorite-ios-intel-1.6.3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: arm64
+      - name: Check build environment
+        run: |
+          xcodebuild -version
+          flutter --version
+          rustup show
+          rustup target add aarch64-apple-ios
+          pod --version
+      - run: flutter pub get
+      - run: flutter test test/network_favorite_index_test.dart
+      - name: Build iOS device application without signing
+        run: flutter build ios --release --no-codesign
+      - name: Preserve compiled iOS app
+        run: tar -czf build/ios/Runner-app-backup.tar.gz -C build/ios/iphoneos Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-iOS-Compiled-App-Backup
+          path: build/ios/Runner-app-backup.tar.gz
+          if-no-files-found: error
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -f "$app/Info.plist"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$executable"
+          lipo -info "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
+          mkdir -p build/ios/unsigned/Payload
+          ditto "$app" build/ios/unsigned/Payload/Runner.app
+          cd build/ios/unsigned
+          zip -qry Venera-1.6.3-All-Sources-Unsigned.ipa Payload
+          unzip -t Venera-1.6.3-All-Sources-Unsigned.ipa
+          unzip -Z1 Venera-1.6.3-All-Sources-Unsigned.ipa > ipa-contents.txt
+          grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
+          grep -Fx "Payload/Runner.app/$executable" ipa-contents.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-All-Sources-iOS-Unsigned
+          path: build/ios/unsigned/Venera-1.6.3-All-Sources-Unsigned.ipa
+          if-no-files-found: error
