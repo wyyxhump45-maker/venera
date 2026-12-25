@@ -687,20 +687,14 @@ class _NaviMainViewState extends State<_NaviMainView> {
                     style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -0.6),
                   ),
                 ),
-                GlassSurface(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final action in pane.paneActions)
-                        IconButton(
-                          tooltip: action.label,
-                          icon: Icon(action.icon == Icons.settings
-                              ? Icons.settings_outlined : action.icon),
-                          onPressed: action.onTap,
-                        ),
-                    ],
+                for (final action in pane.paneActions) ...[
+                  const SizedBox(width: 7),
+                  GlassControl(
+                    symbol: action.icon == Icons.settings ? 'gearshape' : 'magnifyingglass',
+                    label: action.label,
+                    onPressed: action.onTap,
                   ),
-                ),
+                ],
               ],
             ),
           ),

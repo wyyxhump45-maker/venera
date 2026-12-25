@@ -1046,6 +1046,63 @@ class ComicListState extends State<ComicList> {
     setState(() {});
   }
 
+  void _jumpToPage() {
+    String value = '';
+    showDialog(
+      context: App.rootContext,
+      builder: (context) {
+        return ContentDialog(
+          title: "Jump to page".tl,
+          content: TextField(
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: "Page".tl,
+            ),
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.digitsOnly
+            ],
+            onChanged: (v) {
+              value = v;
+            },
+          ).paddingHorizontal(16),
+          actions: [
+            Button.filled(
+              onPressed: () {
+                Navigator.of(context).pop();
+                if (!mounted) return;
+                var page = int.tryParse(value);
+                if (page == null) {
+                  context.showMessage(message: "Invalid page".tl);
+                } else {
+                  if (page > 0 &&
+                      (_maxPage == null || page <= _maxPage!)) {
+                    setState(() {
+                      _error = null;
+                      _page = page;
+                    });
+                  } else {
+                    context.showMessage(
+                        message: "Invalid page".tl);
+                  }
+                }
+              },
+              child: Text("Jump".tl),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _stepPage(int step) {
+    final target = _page + step;
+    if (target < 1 || (_maxPage != null && target > _maxPage!)) return;
+    setState(() {
+      _error = null;
+      _page = target;
+    });
+  }
+
   Widget _buildPageSelector() {
     final glass = useIOSGlass;
     final row = Row(
@@ -1072,52 +1129,7 @@ class ComicListState extends State<ComicList> {
               borderRadius: BorderRadius.circular(8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  String value = '';
-                  showDialog(
-                    context: App.rootContext,
-                    builder: (context) {
-                      return ContentDialog(
-                        title: "Jump to page".tl,
-                        content: TextField(
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: "Page".tl,
-                          ),
-                          inputFormatters: <TextInputFormatter>[
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
-                          onChanged: (v) {
-                            value = v;
-                          },
-                        ).paddingHorizontal(16),
-                        actions: [
-                          Button.filled(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              var page = int.tryParse(value);
-                              if (page == null) {
-                                context.showMessage(message: "Invalid page".tl);
-                              } else {
-                                if (page > 0 &&
-                                    (_maxPage == null || page <= _maxPage!)) {
-                                  setState(() {
-                                    _error = null;
-                                    _page = page;
-                                  });
-                                } else {
-                                  context.showMessage(
-                                      message: "Invalid page".tl);
-                                }
-                              }
-                            },
-                            child: Text("Jump".tl),
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
+                onTap: _jumpToPage,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -1268,20 +1280,42 @@ class ComicListState extends State<ComicList> {
         ],
       );
     }
-    return SmoothCustomScrollView(
+    final floating = useIOSGlass && _maxPage != 1;
+    final counter = '$_page / ${_maxPage ?? '?'}';
+    final header = widget.leadingSliver;
+    final inline = floating && header is SliverAppbar;
+    final content = SmoothCustomScrollView(
       key: enablePageStorage ? PageStorageKey('scroll$_page') : null,
       controller: widget.controller,
       slivers: [
-        if (widget.leadingSliver != null) widget.leadingSliver!,
-        if (_maxPage != 1) _buildSliverPageSelector(),
+        if (inline && header is SliverAppbar)
+          SliverAppbar(
+            key: header.key,
+            title: GlassPageTitle(title: header.title, counter: counter, jump: _jumpToPage),
+            actions: header.actions, leading: header.leading,
+            style: header.style, radius: header.radius,
+          )
+        else if (header != null) header,
+        if (!floating && _maxPage != 1) _buildSliverPageSelector(),
         SliverGridComics(
           comics: _data[_page] ?? const [],
           menuBuilder: widget.menuBuilder,
         ),
-        if (_data[_page]!.length > 6 && _maxPage != 1)
+        if (!floating && _data[_page]!.length > 6 && _maxPage != 1)
           _buildSliverPageSelector(),
         if (widget.trailingSliver != null) widget.trailingSliver!,
       ],
+    );
+    if (!floating) return content;
+    return GlassPageOverlay(
+      backLabel: "Back".tl, nextLabel: "Next".tl,
+      previous: _page > 1 ? () => _stepPage(-1) : null,
+      next: _maxPage == null || _page < _maxPage! ? () => _stepPage(1) : null,
+      floatingCounter: inline ? null : GlassControl(
+        symbol: '', label: "Jump to page".tl, text: counter,
+        onPressed: _jumpToPage, width: 102,
+      ),
+      child: content,
     );
   }
 

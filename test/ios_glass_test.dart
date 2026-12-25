@@ -53,4 +53,56 @@ void main() {
     expect(find.text('Tabs'), findsNothing);
     expect(find.text('Search'), findsOneWidget);
   });
+
+  for (final width in [320.0, 375.0, 402.0]) {
+    testWidgets('Compact folder bar and edge paging at $width', (tester) async {
+      int back = 0, more = 0, jump = 0, step = 0, body = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: width,
+            child: GlassPageOverlay(
+              backLabel: 'Prev', nextLabel: 'Next',
+              previous: null, next: () => step++,
+              child: Column(children: [
+                GlassHeader(top: 0,
+                  leading: GlassControl(symbol: 'chevron.backward', label: 'Back',
+                    onPressed: () => back++),
+                  title: GlassPageTitle(title: const Text('All favorite comics in a long folder'),
+                    counter: '1 / 31', jump: () => jump++),
+                  actions: [
+                    GlassControl(symbol: 'ellipsis', label: 'More', onPressed: () => more++),
+                  ],
+                ),
+                Expanded(child: GestureDetector(
+                  behavior: HitTestBehavior.opaque, onTap: () => body++,
+                  child: const SizedBox.expand(key: Key('grid')),
+                )),
+              ]),
+            ),
+          ),
+        ),
+      ));
+      expect(tester.getTopLeft(find.byKey(const Key('grid'))).dy, 52);
+      expect(tester.getSize(find.byKey(const Key('grid'))).width, width);
+      expect(tester.getCenter(find.text('1 / 31')).dy, closeTo(26, 1));
+      for (final action in ['Back', 'More', 'Prev', 'Next']) {
+        await tester.tap(find.byTooltip(action));
+      }
+      await tester.tap(find.text('1 / 31'));
+      await tester.tapAt(Offset(width / 2, tester.getCenter(find.byTooltip('Next')).dy));
+      expect([back, more, jump, step, body], [1, 1, 1, 1, 1]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Edge controls yield the screen to the keyboard', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: MediaQuery(
+      data: MediaQueryData(viewInsets: EdgeInsets.only(bottom: 250)),
+      child: GlassPageOverlay(backLabel: 'Prev', nextLabel: 'Next',
+        previous: null, next: null, child: Text('Comics')),
+    )));
+    expect(find.byType(GlassControl), findsNothing);
+    expect(find.text('Comics'), findsOneWidget);
+  });
 }

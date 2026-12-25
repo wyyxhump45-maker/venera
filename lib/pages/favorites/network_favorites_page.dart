@@ -226,6 +226,20 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
+    void createFolder() {
+      showDialog(
+        context: context,
+        builder: (context) {
+          return _CreateFolderDialog(
+            widget.data,
+            () => setState(() {
+              _loading = true;
+            }),
+          );
+        },
+      );
+    }
+
     var sliverAppBar = SliverAppbar(
       style:
           context.width < changePoint ? AppbarStyle.shadow : AppbarStyle.blur,
@@ -344,7 +358,10 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
                 height: 60,
                 width: double.infinity,
                 child: Center(
-                  child: TextButton(
+                  child: useIOSGlass
+                      ? GlassControl(symbol: 'plus', text: "Create a folder".tl,
+                          label: "Create a folder".tl, onPressed: createFolder, width: 190)
+                      : TextButton(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -355,19 +372,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
                         ),
                       ],
                     ),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) {
-                          return _CreateFolderDialog(
-                            widget.data,
-                            () => setState(() {
-                              _loading = true;
-                            }),
-                          );
-                        },
-                      );
-                    },
+                    onPressed: createFolder,
                   ),
                 ),
               ),

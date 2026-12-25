@@ -14,12 +14,183 @@ final class GlassFactory: NSObject, FlutterPlatformViewFactory {
   }
 
   func create(withFrame frame: CGRect, viewIdentifier id: Int64, arguments args: Any?) -> FlutterPlatformView {
-    GlassHost(frame, id: id, messenger: messenger, options: args as? [String: Any] ?? [:])
+    let options = args as? [String: Any] ?? [:]
+    let dark = options["dark"] as? Bool == true
+    if options["symbol"] != nil {
+      return GlassControlHost(frame, id: id, messenger: messenger, options: options, dark: dark)
+    }
+    if #available(iOS 26.0, *), let titles = options["titles"] as? [String], !titles.isEmpty {
+      return SystemTabs(frame, id: id, messenger: messenger, titles: titles,
+        selected: options["selected"] as? Int ?? 0, dark: dark)
+    }
+    return GlassHost(frame, id: id, messenger: messenger, options: options)
   }
 }
 
-// Flutter draws toolbar labels and actions above decorative views. Only the
-// tab strip handles touches natively, so scrolling and reader gestures stay in Flutter.
+// Keep UIKit's own gesture recognizers, lens, hit testing and selected-item
+// animation. A custom tint plate or an enclosing effect view flattens the lens.
+@available(iOS 26.0, *)
+private final class SystemTabs: NSObject, FlutterPlatformView, UITabBarDelegate {
+  private let bar = UITabBar()
+  private let channel: FlutterMethodChannel
+
+  init(_ frame: CGRect, id: Int64, messenger: FlutterBinaryMessenger,
+       titles: [String], selected: Int, dark: Bool) {
+    channel = FlutterMethodChannel(name: "venera/tabs/\(id)", binaryMessenger: messenger)
+    super.init()
+    bar.frame = frame
+    bar.overrideUserInterfaceStyle = dark ? .dark : .light
+    let icons = ["house.fill", "bookmark.fill", "safari.fill", "square.grid.2x2.fill"]
+    bar.items = titles.enumerated().map { i, title in
+      UITabBarItem(title: title, image: UIImage(systemName: icons[i % icons.count]), tag: i)
+    }
+    bar.delegate = self
+    select(selected)
+    channel.setMethodCallHandler { [weak self] call, reply in
+      guard call.method == "sync", let i = call.arguments as? Int else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      self?.select(i)
+      reply(nil)
+    }
+  }
+
+  private func select(_ index: Int) {
+    guard let items = bar.items, items.indices.contains(index),
+          bar.selectedItem !== items[index] else { return }
+    bar.selectedItem = items[index]
+  }
+
+  func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+    channel.invokeMethod("select", arguments: item.tag)
+  }
+
+  func view() -> UIView { bar }
+  deinit { channel.setMethodCallHandler(nil) }
+}
+
+// UIKit owns the glass highlight and refraction. Translate the control's
+// container slightly in window coordinates, without fighting its highlight.
+private final class TrackingButton: UIButton {
+  private var start: CGPoint?
+  private var pulled = false
+
+  override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+    start = touch.location(in: window)
+    pulled = false
+    return super.beginTracking(touch, with: event)
+  }
+
+  override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+    if let start = start {
+      let point = touch.location(in: window)
+      let dx = point.x - start.x, dy = point.y - start.y
+      let distance = hypot(dx, dy)
+      if distance > 28 { pulled = true }
+      if #available(iOS 26.0, *), !UIAccessibility.isReduceMotionEnabled {
+        let gain = 13 / (distance + 28)
+        let stretch = min(distance / 260, 0.085)
+        let angle = atan2(dy, dx)
+        superview?.transform = CGAffineTransform(translationX: dx * gain, y: dy * gain)
+          .rotated(by: angle).scaledBy(x: 1 + stretch, y: 1 - stretch * 0.45).rotated(by: -angle)
+      }
+    }
+    let tracking = super.continueTracking(touch, with: event)
+    if !tracking { restore() }
+    return tracking
+  }
+
+  private func restore() {
+    start = nil
+    guard let container = superview, !container.transform.isIdentity else { return }
+    UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.38,
+      delay: 0, usingSpringWithDamping: 0.68, initialSpringVelocity: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction],
+      animations: { container.transform = .identity }, completion: nil)
+  }
+
+  override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+    restore()
+    super.endTracking(touch, with: event)
+  }
+
+  override func cancelTracking(with event: UIEvent?) {
+    restore()
+    super.cancelTracking(with: event)
+  }
+
+  override func sendAction(_ action: Selector, to target: Any?, for event: UIEvent?) {
+    if pulled && event?.type == .touches { return }
+    super.sendAction(action, to: target, for: event)
+  }
+}
+
+private final class GlassControlHost: NSObject, FlutterPlatformView {
+  private let root = UIView()
+  private let channel: FlutterMethodChannel
+
+  init(_ frame: CGRect, id: Int64, messenger: FlutterBinaryMessenger,
+       options: [String: Any], dark: Bool) {
+    channel = FlutterMethodChannel(name: "venera/control/\(id)", binaryMessenger: messenger)
+    super.init()
+    root.frame = frame
+    root.overrideUserInterfaceStyle = dark ? .dark : .light
+    let container = UIView(frame: root.bounds)
+    container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    root.addSubview(container)
+    let button = TrackingButton(frame: container.bounds)
+    button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    let name = options["symbol"] as? String ?? ""
+    let label = options["label"] as? String ?? ""
+    let text = options["text"] as? String
+    let highlight = options["prominent"] as? Bool == true
+    let icon = name.isEmpty ? nil : UIImage(systemName: name,
+      withConfiguration: UIImage.SymbolConfiguration(pointSize: text == nil ? 19 : 16, weight: .semibold))
+    if #available(iOS 26.0, *) {
+      var config: UIButton.Configuration = highlight ? .prominentGlass() : .glass()
+      config.cornerStyle = .capsule
+      config.contentInsets = .zero
+      config.image = icon
+      config.title = text
+      config.imagePadding = 6
+      config.baseForegroundColor = highlight ? .white : .label
+      if highlight { config.baseBackgroundColor = .systemBlue }
+      button.configuration = config
+    } else {
+      let backdrop = MaterialSurface(frame: container.bounds, radius: 24, interactive: false)
+      backdrop.isUserInteractionEnabled = false
+      backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      container.addSubview(backdrop)
+      button.tintColor = .systemBlue
+      button.setTitleColor(.systemBlue, for: .normal)
+      button.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+      button.setTitle(text, for: .normal)
+      button.setImage(icon, for: .normal)
+    }
+    button.titleLabel?.adjustsFontSizeToFitWidth = true
+    button.titleLabel?.minimumScaleFactor = 0.7
+    button.accessibilityLabel = label
+    button.isEnabled = options["enabled"] as? Bool ?? true
+    if let entries = options["menu"] as? [String], !entries.isEmpty {
+      let symbols = options["icons"] as? [String] ?? []
+      button.menu = UIMenu(children: entries.enumerated().map { i, title in
+        let symbol = symbols.indices.contains(i) ? symbols[i] : ""
+        return UIAction(title: title, image: symbol.isEmpty ? nil : UIImage(systemName: symbol)) {
+          [weak self] _ in self?.channel.invokeMethod("action", arguments: i)
+        }
+      })
+      button.showsMenuAsPrimaryAction = true
+    } else {
+      button.addTarget(self, action: #selector(pressed), for: .touchUpInside)
+    }
+    container.addSubview(button)
+  }
+
+  @objc private func pressed() { channel.invokeMethod("action", arguments: 0) }
+  func view() -> UIView { root }
+}
+
 private final class GlassHost: NSObject, FlutterPlatformView {
   private let surface: MaterialSurface
   private var channel: FlutterMethodChannel?
@@ -28,7 +199,8 @@ private final class GlassHost: NSObject, FlutterPlatformView {
     let titles = options["titles"] as? [String] ?? []
     let tabs = !titles.isEmpty
     let radius = (options["radius"] as? NSNumber)?.doubleValue ?? 28
-    surface = MaterialSurface(frame: frame, radius: CGFloat(radius), interactive: tabs)
+    let backing = MaterialSurface(frame: frame, radius: CGFloat(radius), interactive: false)
+    surface = backing
     super.init()
     surface.overrideUserInterfaceStyle = options["dark"] as? Bool == true ? .dark : .light
     surface.isUserInteractionEnabled = tabs
@@ -36,7 +208,7 @@ private final class GlassHost: NSObject, FlutterPlatformView {
     guard tabs else { return }
     let channel = FlutterMethodChannel(name: "venera/tabs/\(id)", binaryMessenger: messenger)
     self.channel = channel
-    let strip = TabStrip(titles: titles, selected: options["selected"] as? Int ?? 0)
+    let strip = FrostedTabs(titles: titles, selected: options["selected"] as? Int ?? 0)
     strip.frame = surface.contentView.bounds
     strip.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     surface.contentView.addSubview(strip)
@@ -93,12 +265,11 @@ private final class MaterialSurface: UIVisualEffectView {
   }
 }
 
-private final class TabStrip: UIView {
+private final class FrostedTabs: UIView {
   var didChoose: ((Int) -> Void)?
   private let lens = UIView()
   private var buttons = [UIButton]()
   private var selected: Int
-  private var dragging = false
   private var lastSize = CGSize.zero
   private var slot: CGFloat { max(1, (bounds.width - 10) / CGFloat(buttons.count)) }
 
@@ -140,9 +311,6 @@ private final class TabStrip: UIView {
       addSubview(button)
       buttons.append(button)
     }
-    if #available(iOS 26.0, *) {
-      addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
-    }
     updateLabels()
   }
 
@@ -175,44 +343,15 @@ private final class TabStrip: UIView {
     guard buttons.indices.contains(index) else { return }
     selected = index
     updateLabels()
-    let move = {
-      self.lens.center.x = self.centerX(index)
-      self.lens.transform = .identity
-    }
-    if #available(iOS 26.0, *), !UIAccessibility.isReduceMotionEnabled {
-      UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.78,
-        initialSpringVelocity: 0.2, options: [.allowUserInteraction, .beginFromCurrentState],
-        animations: move, completion: nil)
-    } else { move() }
+    lens.center.x = centerX(index)
   }
 
   func sync(_ index: Int) {
-    if index != selected && !dragging { settle(index) }
+    if index != selected { settle(index) }
   }
 
   @objc private func tapped(_ sender: UIButton) {
     settle(sender.tag)
     didChoose?(sender.tag)
-  }
-
-  @objc private func pan(_ gesture: UIPanGestureRecognizer) {
-    let x = min(max(gesture.location(in: self).x, centerX(0)), centerX(buttons.count - 1))
-    switch gesture.state {
-    case .began, .changed:
-      dragging = true
-      if !UIAccessibility.isReduceMotionEnabled {
-        lens.center.x = x
-        lens.transform = CGAffineTransform(scaleX: 1.06, y: 1.08)
-      }
-    case .ended:
-      dragging = false
-      let index = min(buttons.count - 1, max(0, Int((x - 5) / slot)))
-      settle(index)
-      didChoose?(index)
-    case .cancelled, .failed:
-      dragging = false
-      settle(selected)
-    default: break
-    }
   }
 }

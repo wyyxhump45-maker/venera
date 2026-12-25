@@ -1,5 +1,27 @@
 part of 'components.dart';
 
+// The folder screen keeps one menu hit target opposite the back button.
+List<Widget>? _glassActions(List<Widget>? actions) {
+  if (actions == null || actions.isEmpty) return actions;
+  if (actions.length > 2 || actions.last is! MenuButton) return actions;
+  final menu = actions.last as MenuButton;
+  final first = actions.first;
+  final refresh = first is Tooltip ? first.child : first;
+  final hasRefresh = refresh is IconButton && refresh.icon is Icon &&
+      (refresh.icon as Icon).icon == Icons.refresh && refresh.onPressed != null;
+  if (actions.length == 2 && !hasRefresh) return actions;
+  if (menu.entries.isEmpty || menu.entries.any((e) => e.color != null)) return actions;
+  return [
+    GlassControl(symbol: 'ellipsis', label: 'more'.tl, menu: [
+      if (hasRefresh)
+        (label: 'Refresh'.tl, symbol: 'arrow.clockwise', action: (refresh as IconButton).onPressed!),
+      for (final entry in menu.entries)
+        (label: entry.text, symbol: entry.icon == Icons.sync ? 'arrow.triangle.2.circlepath' : '',
+         action: entry.onClick),
+    ]),
+  ];
+}
+
 class Appbar extends StatefulWidget implements PreferredSizeWidget {
   const Appbar({
     required this.title,
@@ -82,7 +104,7 @@ class _AppbarState extends State<Appbar> {
         top: context.padding.top,
         leading: widget.leading ?? const BackButton(),
         title: widget.title,
-        actions: widget.actions,
+        actions: _glassActions(widget.actions),
       );
     }
     var content = Container(
@@ -208,7 +230,7 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
         top: topPadding,
         leading: leading ?? (Navigator.of(context).canPop() ? const BackButton() : null),
         title: title,
-        actions: actions,
+        actions: _glassActions(actions),
       );
     }
     var body = Row(
@@ -781,7 +803,8 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     final fields = Row(
         children: [
           const SizedBox(width: 8),
-          const BackButton(),
+          if (!useIOSGlass) const BackButton()
+          else const Icon(Icons.search, size: 20),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -821,7 +844,11 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
     if (useIOSGlass) {
       return Padding(
         padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
-        child: GlassSurface(child: SizedBox(height: 46, child: fields)),
+        child: Row(children: [
+          GlassHeader.button(context, const BackButton()),
+          const SizedBox(width: 8),
+          Expanded(child: GlassSurface(child: SizedBox(height: 46, child: fields))),
+        ]),
       );
     }
     return Container(
@@ -895,7 +922,8 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
     final fields = Row(
         children: [
           const SizedBox(width: 8),
-          const BackButton(),
+          if (!useIOSGlass) const BackButton()
+          else const Icon(Icons.search, size: 20),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -932,7 +960,11 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
     if (useIOSGlass) {
       return Padding(
         padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
-        child: GlassSurface(child: SizedBox(height: 46, child: fields)),
+        child: Row(children: [
+          GlassHeader.button(context, const BackButton()),
+          const SizedBox(width: 8),
+          Expanded(child: GlassSurface(child: SizedBox(height: 46, child: fields))),
+        ]),
       );
     }
     return Container(

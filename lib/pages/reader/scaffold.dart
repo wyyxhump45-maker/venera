@@ -182,6 +182,26 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         context.reader.chapter - 1,
       );
 
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.only(left: context.padding.left, right: context.padding.right),
+        child: GlassHeader(
+          top: context.padding.top,
+          leading: const BackButton(),
+          title: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(context.reader.widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (epName != null)
+              Text(epName, style: ts.s12, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
+          actions: [
+            if (shouldShowChapterComments())
+              GlassControl(symbol: 'bubble.left', label: "Chapter Comments".tl,
+                onPressed: openChapterComments),
+            GlassControl(symbol: 'gearshape', label: "Settings".tl, onPressed: openSetting),
+          ],
+        ),
+      );
+    }
     final actions = Padding(
           padding: EdgeInsets.only(
             left: context.padding.left,
@@ -237,12 +257,6 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             ],
           ),
         );
-    if (useIOSGlass) {
-      return Padding(
-        padding: EdgeInsets.fromLTRB(10, context.padding.top + 3, 10, 3),
-        child: GlassSurface(child: actions),
-      );
-    }
     return BlurEffect(
       child: Container(
         padding: EdgeInsets.only(top: context.padding.top),
@@ -405,6 +419,11 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     }
   }
 
+  Widget _readerProgressRow(List<Widget> items) {
+    final row = Row(children: items);
+    return useIOSGlass ? GlassSurface(child: SizedBox(height: 48, child: row)) : row;
+  }
+
   Widget buildBottom() {
     // Use maxPage for display (excluding chapter comments page)
     final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
@@ -511,8 +530,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       child: Column(
         children: [
           const SizedBox(height: 8),
-          Row(
-            children: [
+          _readerProgressRow([
               const SizedBox(width: 8),
               IconButton.filledTonal(
                 onPressed: () => !isReversed
@@ -536,10 +554,16 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                 icon: const Icon(Icons.last_page),
               ),
               const SizedBox(width: 8),
-            ],
-          ),
+          ]),
+          if (useIOSGlass) const SizedBox(height: 4),
           LayoutBuilder(
             builder: (context, constrains) {
+              if (useIOSGlass) {
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [for (final button in buttons) GlassHeader.button(context, button)],
+                );
+              }
               final small = (constrains.maxWidth - buttons.length * 50) < 120;
               return Row(
                 children: [
@@ -575,7 +599,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           context.padding.left + 10, 0, context.padding.right + 10,
           context.padding.bottom.clamp(8.0, 24.0).toDouble(),
         ),
-        child: GlassSurface(radius: 30, child: child),
+        child: child,
       );
     }
     return BlurEffect(

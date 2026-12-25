@@ -57,13 +57,13 @@ jobs:
           mkdir -p build/ios/unsigned/Payload
           ditto "$app" build/ios/unsigned/Payload/Runner.app
           cd build/ios/unsigned
-          zip -qry Venera-1.6.3-Liquid-Glass-Unsigned.ipa Payload
-          unzip -t Venera-1.6.3-Liquid-Glass-Unsigned.ipa
-          unzip -Z1 Venera-1.6.3-Liquid-Glass-Unsigned.ipa > ipa-contents.txt
+          zip -qry Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa Payload
+          unzip -t Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa
+          unzip -Z1 Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa > ipa-contents.txt
           grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
           grep -Fx "Payload/Runner.app/$executable" ipa-contents.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Venera-Liquid-Glass-iOS-Unsigned
-          path: build/ios/unsigned/Venera-1.6.3-Liquid-Glass-Unsigned.ipa
+          name: Venera-Liquid-Glass-v2-iOS-Unsigned
+          path: build/ios/unsigned/Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa
           if-no-files-found: error
