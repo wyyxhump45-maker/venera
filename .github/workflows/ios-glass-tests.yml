@@ -1,0 +1,23 @@
+name: Venera glass layout and favorite tests
+on:
+  push:
+    branches: [ios-glass-1.6.3]
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - '.github/workflows/ios-glass-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --reporter expanded test/network_favorite_index_test.dart test/ios_glass_test.dart

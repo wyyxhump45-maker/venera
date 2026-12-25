@@ -2,6 +2,7 @@ name: Venera iOS Liquid Glass (unsigned ARM64)
 on:
   push:
     branches: [ios-glass-1.6.3]
+    paths-ignore: ['.github/workflows/**']
   workflow_dispatch:
 permissions:
   contents: read
