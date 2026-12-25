@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:venera/foundation/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -30,12 +32,16 @@ FavoriteData fakePages(
 void main() {
   final index = NetworkFavoriteIndex();
   final manager = ComicSourceManager();
+  late Directory scratch;
   setUp(() {
+    scratch = Directory.systemTemp.createTempSync('jm-index-test-');
+    App.dataPath = scratch.path;
     appdata.settings['showFavoriteStatusOnTile'] = true;
     manager.remove('jm');
     index.reset();
   });
   tearDown(() {
+    scratch.deleteSync(recursive: true);
     for (final key in ['jm', 'source-a', 'source-b', 'source-c']) {
       manager.remove(key);
     }
@@ -195,4 +201,85 @@ void main() {
     expect(NetworkFavoriteIndex.supports('source-b'), isFalse);
   });
 
+  testWidgets('JM reads a fresh cache after restart, isolated by account', (tester) async {
+    var calls = 0;
+    final data = fakePages((page, [folder]) async {
+      calls++;
+      return Res<List<Comic>>([item('42')], subData: 1);
+    });
+    manager.add(TestSource('alpha', data));
+    index.ensureLoaded();
+    await tester.pump();
+    expect(calls, 1);
+    expect(scratch.listSync().whereType<File>().length, 1);
+    manager.remove('jm');
+    manager.add(TestSource('alpha', data));
+    index.ensureLoaded();
+    await tester.pump();
+    expect(index.isFavorite('jm42'), isTrue);
+    expect(calls, 1);
+    manager.remove('jm');
+    manager.add(TestSource('beta', fakePages((page, [folder]) async =>
+        const Res<List<Comic>>.error('offline'))));
+    index.ensureLoaded();
+    await tester.pump();
+    expect(index.isFavorite('42'), isFalse);
+  });
+
+  testWidgets('JM incomplete pages preserve the previous snapshot', (tester) async {
+    var round = 0;
+    final data = fakePages((page, [folder]) async {
+      if (page == 1) round++;
+      if (round == 1) return Res<List<Comic>>([item('8')], subData: 1);
+      if (round == 2) return Res<List<Comic>>(
+          page == 1 ? [item('9')] : <Comic>[], subData: 2);
+      if (round == 3) return const Res<List<Comic>>.error('offline');
+      return Res<List<Comic>>([item('9')], subData: 1);
+    });
+    manager.add(TestSource('alpha', data));
+    index.ensureLoaded();
+    await tester.pump();
+    index.requestRefresh();
+    await tester.pump();
+    expect(index.isFavorite('8'), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    expect(index.isFavorite('8'), isTrue);
+    index.reset();
+    index.requestRefresh();
+    await tester.pump();
+    expect(round, 3);
+    expect(index.isFavorite('8'), isTrue);
+    index.requestRefresh();
+    await tester.pump();
+    expect(index.isFavorite('8'), isFalse);
+    expect(index.isFavorite('9'), isTrue);
+  });
+
+  testWidgets('JM late page cannot resurrect a confirmed removal on disk', (tester) async {
+    final pageResult = Completer<Res<List<Comic>>>();
+    var calls = 0;
+    final source = TestSource('alpha', fakePages((page, [folder]) async {
+      calls++;
+      if (calls == 1) return Res<List<Comic>>([item('7')], subData: 1);
+      return await pageResult.future;
+    }), loadComicInfo: (id) async => Res(ComicDetails.fromJson({
+      'title': 'Test', 'cover': '', 'tags': <String, dynamic>{},
+      'sourceKey': 'jm', 'comicId': id, 'isFavorite': false,
+    })));
+    manager.add(source);
+    index.ensureLoaded();
+    await tester.pump();
+    index.requestRefresh();
+    await tester.pump();
+    index.verifyMutation(source, 'jm7');
+    await tester.pump();
+    expect(index.isFavorite('7'), isFalse);
+    pageResult.complete(Res<List<Comic>>([item('7')], subData: 1));
+    await tester.pump();
+    index.reset();
+    index.ensureLoaded();
+    await tester.pump();
+    expect(calls, 2);
+    expect(index.isFavorite('7'), isFalse);
+  });
 }
