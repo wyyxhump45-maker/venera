@@ -37,6 +37,39 @@ class NetworkFavoriteIndex extends ChangeNotifier {
   final Map<String, bool?> _overrides = {};
   final Map<String, int> _mutationRevisions = {};
   int _revision = 0;
+  bool get _jm => sourceKey == 'jm';
+  DateTime _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _forceJm = false;
+
+  File? _cacheFile(String account) {
+    if (!_jm || !account.startsWith('user:')) return null;
+    try {
+      final key = sha256.convert(utf8.encode(account)).toString();
+      return File(FilePath.join(App.dataPath, 'jm-favorite-index-$key.json'));
+    } catch (_) { return null; }
+  }
+  void _restore(String account) {
+    _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
+    try {
+      final file = _cacheFile(account);
+      if (file == null || !file.existsSync()) return;
+      final data = jsonDecode(file.readAsStringSync());
+      final ids = List<String>.from(data['ids'] as List);
+      final saved = DateTime.fromMillisecondsSinceEpoch(data['lastSuccess'] as int);
+      if (ids.any((id) => id.isEmpty)) return;
+      _ids.addAll(ids);
+      if (!saved.isAfter(DateTime.now())) _lastSuccess = saved;
+    } catch (_) {}
+  }
+  void _persist(String account) {
+    try {
+      final file = _cacheFile(account);
+      if (file == null) return;
+      final temp = File('${file.path}.tmp');
+      temp.writeAsStringSync(jsonEncode({'ids': _ids.toList(), 'lastSuccess': _lastSuccess.millisecondsSinceEpoch}));
+      temp.renameSync(file.path);
+    } catch (_) {}
+  }
 
   // The application stores 'ok' for webview/cookie login, and a list
   // for password login. Never store or log the password/cookie itself.
@@ -74,6 +107,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     _ids.clear();
     _overrides.clear();
     _mutationRevisions.clear();
+    _forceJm = false;
     _refreshRequested = false;
     _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
     notifyListeners();
@@ -98,6 +132,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
   }
 
   void requestRefresh() {
+    if (_jm) _forceJm = true;
     if (_running) {
       _refreshRequested = true;
       return;
@@ -117,7 +152,19 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     _source = source;
     _account = account;
     final generation = _generation;
-    _ids.clear();
+    if (!_jm || !sameAccount) _ids.clear();
+    if (_jm && !sameAccount) _restore(account);
+    final scanned = <String>{};
+    final forced = _forceJm;
+    _forceJm = false;
+    int? expectedPages;
+    if (_jm && !forced && !sameAccount &&
+        DateTime.now().isBefore(_lastSuccess.add(_refreshInterval))) {
+      _running = false;
+      _nextRefresh = _lastSuccess.add(_refreshInterval);
+      notifyListeners();
+      return;
+    }
     _overrides.removeWhere((id, _) => !_mutationRevisions.containsKey(id));
     _nextRefresh = DateTime.now().add(_errorInterval);
     var complete = false;
@@ -159,7 +206,26 @@ class NetworkFavoriteIndex extends ChangeNotifier {
             Log.warning('Network favorite index', 'Favorite page failed; scan stopped.');
             return;
           }
-          _ids.addAll(res.data.map((comic) => _normalize(comic.id)));
+          final pageIds = res.data.map((comic) => _normalize(comic.id));
+          if (_jm) {
+            // Only a consistent, complete scan can remove cached badges.
+            if (fetch != null) {
+              final count = res.subData;
+              if (count is! num || !count.isFinite || count < 0 ||
+                  count != count.toInt()) return;
+              expectedPages ??= count.toInt();
+              if (count != expectedPages ||
+                  (res.data.isEmpty && !(page == 1 && count == 0)) ||
+                  (res.data.isNotEmpty && page > count)) return;
+            }
+            for (final id in pageIds) {
+              if (id.isEmpty || !scanned.add(id)) return;
+              if (!_overrides.containsKey(id) &&
+                  !_mutationRevisions.containsKey(id)) _ids.add(id);
+            }
+          } else {
+            _ids.addAll(pageIds);
+          }
           notifyListeners();
           if (fetch != null) {
             final maxPage = res.subData;
@@ -175,6 +241,20 @@ class NetworkFavoriteIndex extends ChangeNotifier {
           }
         }
       }
+      if (_jm) {
+        if (!active()) return;
+        // A readback arriving after this scan began wins over older pages.
+        for (final id in {..._overrides.keys, ..._mutationRevisions.keys}) {
+          if (_ids.contains(id)) {
+            scanned.add(id);
+          } else {
+            scanned.remove(id);
+          }
+        }
+        _ids..clear()..addAll(scanned);
+        _lastSuccess = DateTime.now();
+        _persist(account);
+      }
       complete = true;
     } catch (_) {
       Log.warning('Network favorite index', 'Scan stopped unexpectedly.');
@@ -188,6 +268,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
         }
       }
       notifyListeners();
+      if (_jm && _forceJm) ensureLoaded();
     }
   }
 
@@ -199,12 +280,13 @@ class NetworkFavoriteIndex extends ChangeNotifier {
       reset();
       _source = source;
       _account = account;
+      if (_jm) _restore(account);
     }
     final generation = _generation;
     final key = _normalize(id);
     final revision = ++_revision;
     _mutationRevisions[key] = revision;
-    _overrides[key] = null;
+    if (!_jm) _overrides[key] = null;
     notifyListeners();
     unawaited(_verify(source, account, generation, key, revision));
   }
@@ -221,6 +303,14 @@ class NetworkFavoriteIndex extends ChangeNotifier {
             _mutationRevisions[id] != revision) return;
         if (result.success && result.data.isFavorite != null) {
           _overrides[id] = result.data.isFavorite;
+          if (_jm) {
+            if (result.data.isFavorite == true) {
+              _ids.add(id);
+            } else {
+              _ids.remove(id);
+            }
+            _persist(account);
+          }
           confirmed = true;
         }
       }
@@ -230,8 +320,13 @@ class NetworkFavoriteIndex extends ChangeNotifier {
       if (_matches(source, account, generation) &&
           _mutationRevisions[id] == revision) {
         _mutationRevisions.remove(id);
-        if (!confirmed) {
+        if (!confirmed && !_jm) {
           requestRefresh();
+        } else if (!confirmed) {
+          // Keep the last known state and let the next visit reconcile it.
+          _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
+          _nextRefresh = DateTime.now().add(const Duration(minutes: 1));
+          _persist(account);
         }
         notifyListeners();
       }
