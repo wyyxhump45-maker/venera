@@ -357,10 +357,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   Widget buildActions() {
     bool isMobile = context.width < changePoint;
     bool hasHistory = history != null && (history!.ep > 1 || history!.page > 1);
-    return SliverLazyToBoxAdapter(
-      child: Column(
-        children: [
-          ListView(
+    Widget actions = ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
@@ -422,7 +419,14 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 iconColor: context.useTextColor(Colors.blue),
               ),
             ],
-          ).fixHeight(48),
+          ).fixHeight(48);
+    if (useIOSGlass && isMobile) {
+      actions = GlassSurface(child: actions).paddingHorizontal(10).paddingVertical(4);
+    }
+    return SliverLazyToBoxAdapter(
+      child: Column(
+        children: [
+          actions,
           if (isMobile)
             Row(
               children: [
@@ -812,7 +816,12 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      decoration: BoxDecoration(
+      decoration: useIOSGlass && context.width < changePoint
+          ? BoxDecoration(
+              color: isActive == true ? context.colorScheme.primary.withValues(alpha: 0.12) : null,
+              borderRadius: BorderRadius.circular(18),
+            )
+          : BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: context.colorScheme.outlineVariant,

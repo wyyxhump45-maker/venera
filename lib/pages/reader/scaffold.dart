@@ -11,6 +11,11 @@ class _ReaderScaffold extends StatefulWidget {
 
 class _ReaderScaffoldState extends State<_ReaderScaffold> {
   bool _isOpen = false;
+  bool _keepTools = false;
+
+  void _finishClosing() {
+    if (mounted && !_isOpen && _keepTools) setState(() => _keepTools = false);
+  }
 
   static const kTopBarHeight = 56.0;
 
@@ -115,6 +120,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     }
     setState(() {
       _isOpen = !_isOpen;
+      _keepTools = _isOpen || !MediaQuery.disableAnimationsOf(context);
     });
   }
 
@@ -126,6 +132,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final mountTools = !useIOSGlass || _isOpen || _keepTools;
+    final move = useIOSGlass && MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero : const Duration(milliseconds: 180);
     final isOnChapterCommentsPage = context.reader.isOnChapterCommentsPage;
     return Stack(
       children: [
@@ -146,21 +155,22 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           child: buildEpChangeButton(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: move,
+          onEnd: useIOSGlass ? _finishClosing : null,
           top: _isOpen ? 0 : -(kTopBarHeight + context.padding.top),
           left: 0,
           right: 0,
           height: kTopBarHeight + context.padding.top,
-          child: buildTop(),
+          child: mountTools ? buildTop() : const SizedBox.shrink(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: move,
           bottom: _isOpen
               ? 0
-              : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom),
+              : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom + (useIOSGlass ? 8 : 0)),
           left: 0,
           right: 0,
-          child: buildBottom(),
+          child: mountTools ? buildBottom() : const SizedBox.shrink(),
         ),
       ],
     );
@@ -172,19 +182,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         context.reader.chapter - 1,
       );
 
-    return BlurEffect(
-      child: Container(
-        padding: EdgeInsets.only(top: context.padding.top),
-        decoration: BoxDecoration(
-          color: context.colorScheme.surface.toOpacity(0.92),
-          border: Border(
-            bottom: BorderSide(
-              color: Colors.grey.toOpacity(0.5),
-              width: 0.5,
-            ),
-          ),
-        ),
-        child: Padding(
+    final actions = Padding(
           padding: EdgeInsets.only(
             left: context.padding.left,
             right: context.padding.right,
@@ -238,7 +236,26 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               const SizedBox(width: 8),
             ],
           ),
+        );
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(10, context.padding.top + 3, 10, 3),
+        child: GlassSurface(child: actions),
+      );
+    }
+    return BlurEffect(
+      child: Container(
+        padding: EdgeInsets.only(top: context.padding.top),
+        decoration: BoxDecoration(
+          color: context.colorScheme.surface.toOpacity(0.92),
+          border: Border(
+            bottom: BorderSide(
+              color: Colors.grey.toOpacity(0.5),
+              width: 0.5,
+            ),
+          ),
         ),
+        child: actions,
       ),
     );
   }
@@ -552,6 +569,15 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       ),
     );
 
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          context.padding.left + 10, 0, context.padding.right + 10,
+          context.padding.bottom.clamp(8.0, 24.0).toDouble(),
+        ),
+        child: GlassSurface(radius: 30, child: child),
+      );
+    }
     return BlurEffect(
       child: Container(
         decoration: BoxDecoration(

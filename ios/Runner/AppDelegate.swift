@@ -16,6 +16,9 @@ import Foundation // 添加此行
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    if let registrar = self.registrar(forPlugin: "VeneraGlass") {
+      registrar.register(GlassFactory(registrar.messenger()), withId: "venera/glass")
+    }
 
     guard let controller = window?.rootViewController as? FlutterViewController else {
           fatalError("rootViewController is not of type FlutterViewController")

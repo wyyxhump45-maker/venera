@@ -77,6 +77,14 @@ class _AppbarState extends State<Appbar> {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return GlassHeader(
+        top: context.padding.top,
+        leading: widget.leading ?? const BackButton(),
+        title: widget.title,
+        actions: widget.actions,
+      );
+    }
     var content = Container(
       decoration: BoxDecoration(
         color: widget.backgroundColor ??
@@ -195,6 +203,14 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
+    if (useIOSGlass) {
+      return GlassHeader(
+        top: topPadding,
+        leading: leading ?? (Navigator.of(context).canPop() ? const BackButton() : null),
+        title: title,
+        actions: actions,
+      );
+    }
     var body = Row(
       children: [
         const SizedBox(width: 8),
@@ -352,7 +368,7 @@ class _AppTabBarState extends State<AppTabBar> {
       controller: _controller,
       color: context.colorScheme.primary,
       padding: tabPadding,
-      radius: tabRadius,
+      radius: useIOSGlass ? 20 : tabRadius,
     );
     if (old != null && old.offsets != null && old.itemHeight != null) {
       painter!.update(old.offsets!, old.itemHeight!);
@@ -399,7 +415,7 @@ class _AppTabBarState extends State<AppTabBar> {
       key: tabBarKey,
       height: _kTabHeight,
       width: double.infinity,
-      decoration: widget.withUnderLine
+      decoration: widget.withUnderLine && !useIOSGlass
           ? BoxDecoration(
               border: Border(
                 bottom: BorderSide(
@@ -762,19 +778,7 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      height: _kAppBarHeight + topPadding,
-      width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
+    final fields = Row(
         children: [
           const SizedBox(width: 8),
           const BackButton(),
@@ -813,7 +817,26 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
           if (action != null) action!,
           const SizedBox(width: 8),
         ],
+      );
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
+        child: GlassSurface(child: SizedBox(height: 46, child: fields)),
+      );
+    }
+    return Container(
+      height: _kAppBarHeight + topPadding,
+      width: double.infinity,
+      padding: EdgeInsets.only(top: topPadding),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
       ),
+      child: fields,
     );
   }
 
@@ -869,18 +892,7 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
-    return Container(
-      height: _kAppBarHeight + topPadding,
-      width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
+    final fields = Row(
         children: [
           const SizedBox(width: 8),
           const BackButton(),
@@ -916,7 +928,25 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
           if (widget.action != null) widget.action!,
           const SizedBox(width: 8),
         ],
+      );
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
+        child: GlassSurface(child: SizedBox(height: 46, child: fields)),
+      );
+    }
+    return Container(
+      height: _kAppBarHeight + topPadding,
+      width: double.infinity,
+      padding: EdgeInsets.only(top: topPadding),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
       ),
+      child: fields,
     );
   }
 }

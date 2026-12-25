@@ -671,6 +671,59 @@ class _NaviMainViewState extends State<_NaviMainView> {
   @override
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
+    if (shouldShowAppBar && useIOSGlass) {
+      final pane = state.widget;
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      return Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(18, context.padding.top + 4, 12, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    pane.paneItems[state.currentPage].label,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+                  ),
+                ),
+                GlassSurface(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final action in pane.paneActions)
+                        IconButton(
+                          tooltip: action.label,
+                          icon: Icon(action.icon == Icons.settings
+                              ? Icons.settings_outlined : action.icon),
+                          onPressed: action.onTap,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: GlassViewport(
+                tabs: GlassTabs(
+                  titles: [for (final item in pane.paneItems) item.label],
+                  selected: state.currentPage,
+                  onSelect: state.updatePage,
+                ),
+                child: AnimatedSwitcher(
+                  duration: reduce ? Duration.zero : _fastAnimationDuration,
+                  child: state.buildMainViewContent(),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       children: [
         if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),

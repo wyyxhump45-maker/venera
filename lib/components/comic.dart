@@ -1047,9 +1047,14 @@ class ComicListState extends State<ComicList> {
   }
 
   Widget _buildPageSelector() {
-    return Row(
+    final glass = useIOSGlass;
+    final row = Row(
       children: [
         FilledButton(
+          style: glass ? FilledButton.styleFrom(
+            backgroundColor: Colors.transparent, foregroundColor: context.colorScheme.primary,
+            disabledBackgroundColor: Colors.transparent, padding: EdgeInsets.zero,
+          ) : null,
           onPressed: _page > 1
               ? () {
                   setState(() {
@@ -1058,12 +1063,12 @@ class ComicListState extends State<ComicList> {
                   });
                 }
               : null,
-          child: Text("Back".tl),
-        ).fixWidth(84),
+          child: glass ? Icon(Icons.chevron_left, semanticLabel: "Back".tl) : Text("Back".tl),
+        ).fixWidth(glass ? 52 : 84),
         Expanded(
           child: Center(
             child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainer,
+              color: glass ? Colors.transparent : Theme.of(context).colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
@@ -1116,13 +1121,17 @@ class ComicListState extends State<ComicList> {
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text("Page $_page / ${_maxPage ?? '?'}"),
+                  child: glass ? Text("$_page / ${_maxPage ?? '?'}", maxLines: 1) : Text("Page $_page / ${_maxPage ?? '?'}"),
                 ),
               ),
             ),
           ),
         ),
         FilledButton(
+          style: glass ? FilledButton.styleFrom(
+            backgroundColor: Colors.transparent, foregroundColor: context.colorScheme.primary,
+            disabledBackgroundColor: Colors.transparent, padding: EdgeInsets.zero,
+          ) : null,
           onPressed: _page < (_maxPage ?? (_page + 1))
               ? () {
                   setState(() {
@@ -1131,10 +1140,21 @@ class ComicListState extends State<ComicList> {
                   });
                 }
               : null,
-          child: Text("Next".tl),
-        ).fixWidth(84),
+          child: glass ? Icon(Icons.chevron_right, semanticLabel: "Next".tl) : Text("Next".tl),
+        ).fixWidth(glass ? 52 : 84),
       ],
-    ).paddingVertical(8).paddingHorizontal(16);
+    );
+    if (!glass) return row.paddingVertical(8).paddingHorizontal(16);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Material(
+          color: context.colorScheme.onSurface.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(24),
+          child: row,
+        ),
+      ),
+    ).paddingVertical(8).paddingHorizontal(12);
   }
 
   Widget _buildSliverPageSelector() {

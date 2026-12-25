@@ -39,21 +39,35 @@ class NetworkFavoriteIndex extends ChangeNotifier {
   int _revision = 0;
   bool get _jm => sourceKey == 'jm';
   DateTime _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _forceJm = false;
+
   File? _cacheFile(String account) {
     if (!_jm || !account.startsWith('user:')) return null;
     try {
-      return File('${App.dataPath}/jm-favorite-index-${base64Url.encode(utf8.encode(account))}.json');
+      final key = sha256.convert(utf8.encode(account)).toString();
+      return File(FilePath.join(App.dataPath, 'jm-favorite-index-$key.json'));
     } catch (_) { return null; }
   }
   void _restore(String account) {
     _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
     try {
       final file = _cacheFile(account);
-      if (file == null || !file.existsSync()) return;
-      final data = jsonDecode(file.readAsStringSync());
-      final ids = (data['ids'] as List).cast<String>();
+      if (file == null) return;
+      // Read the earlier iOS format only when the new account file is absent.
+      // Leave the old copy in place so a rollback remains possible.
+      final migrate = !file.existsSync();
+      final input = migrate
+          ? File(FilePath.join(App.dataPath,
+              'jm-favorite-index-${base64Url.encode(utf8.encode(account))}.json'))
+          : file;
+      if (!input.existsSync()) return;
+      final data = jsonDecode(input.readAsStringSync());
+      final ids = List<String>.from(data['ids'] as List);
+      final saved = DateTime.fromMillisecondsSinceEpoch(data['lastSuccess'] as int);
+      if (ids.any((id) => id.isEmpty)) return;
       _ids.addAll(ids);
-      _lastSuccess = DateTime.fromMillisecondsSinceEpoch(data['lastSuccess'] as int);
+      if (!saved.isAfter(DateTime.now())) _lastSuccess = saved;
+      if (migrate) _persist(account);
     } catch (_) {}
   }
   void _persist(String account) {
@@ -102,6 +116,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     _ids.clear();
     _overrides.clear();
     _mutationRevisions.clear();
+    _forceJm = false;
     _refreshRequested = false;
     _nextRefresh = DateTime.fromMillisecondsSinceEpoch(0);
     notifyListeners();
@@ -126,6 +141,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
   }
 
   void requestRefresh() {
+    if (_jm) _forceJm = true;
     if (_running) {
       _refreshRequested = true;
       return;
@@ -148,8 +164,11 @@ class NetworkFavoriteIndex extends ChangeNotifier {
     if (!_jm || !sameAccount) _ids.clear();
     if (_jm && !sameAccount) _restore(account);
     final scanned = <String>{};
-    final scanRevision = _revision;
-    if (_jm && !sameAccount && DateTime.now().isBefore(_lastSuccess.add(_refreshInterval))) {
+    final forced = _forceJm;
+    _forceJm = false;
+    int? expectedPages;
+    if (_jm && !forced && !sameAccount &&
+        DateTime.now().isBefore(_lastSuccess.add(_refreshInterval))) {
       _running = false;
       _nextRefresh = _lastSuccess.add(_refreshInterval);
       notifyListeners();
@@ -197,8 +216,25 @@ class NetworkFavoriteIndex extends ChangeNotifier {
             return;
           }
           final pageIds = res.data.map((comic) => _normalize(comic.id));
-          scanned.addAll(pageIds);
-          _ids.addAll(pageIds);
+          if (_jm) {
+            // Only a consistent, complete scan can remove cached badges.
+            if (fetch != null) {
+              final count = res.subData;
+              if (count is! num || !count.isFinite || count < 0 ||
+                  count != count.toInt()) return;
+              expectedPages ??= count.toInt();
+              if (count != expectedPages ||
+                  (res.data.isEmpty && !(page == 1 && count == 0)) ||
+                  (res.data.isNotEmpty && page > count)) return;
+            }
+            for (final id in pageIds) {
+              if (id.isEmpty || !scanned.add(id)) return;
+              if (!_overrides.containsKey(id) &&
+                  !_mutationRevisions.containsKey(id)) _ids.add(id);
+            }
+          } else {
+            _ids.addAll(pageIds);
+          }
           notifyListeners();
           if (fetch != null) {
             final maxPage = res.subData;
@@ -215,9 +251,16 @@ class NetworkFavoriteIndex extends ChangeNotifier {
         }
       }
       if (_jm) {
-        if (_revision == scanRevision && _mutationRevisions.isEmpty) {
-          _ids..clear()..addAll(scanned);
+        if (!active()) return;
+        // A readback arriving after this scan began wins over older pages.
+        for (final id in {..._overrides.keys, ..._mutationRevisions.keys}) {
+          if (_ids.contains(id)) {
+            scanned.add(id);
+          } else {
+            scanned.remove(id);
+          }
         }
+        _ids..clear()..addAll(scanned);
         _lastSuccess = DateTime.now();
         _persist(account);
       }
@@ -234,6 +277,7 @@ class NetworkFavoriteIndex extends ChangeNotifier {
         }
       }
       notifyListeners();
+      if (_jm && _forceJm) ensureLoaded();
     }
   }
 
@@ -287,6 +331,11 @@ class NetworkFavoriteIndex extends ChangeNotifier {
         _mutationRevisions.remove(id);
         if (!confirmed && !_jm) {
           requestRefresh();
+        } else if (!confirmed) {
+          // Keep the last known state and let the next visit reconcile it.
+          _lastSuccess = DateTime.fromMillisecondsSinceEpoch(0);
+          _nextRefresh = DateTime.now().add(const Duration(minutes: 1));
+          _persist(account);
         }
         notifyListeners();
       }
