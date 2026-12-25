@@ -1,0 +1,70 @@
+name: Venera iOS glass device package (backup)
+on:
+  push:
+    branches: [ios-glass-1.6.3]
+    paths: ['.github/workflows/ios-glass-backup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26-intel
+            architecture: x64
+          - runner: macos-15
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26 for the native glass SDK
+        run: |
+          set -euo pipefail
+          developer=$(python3 -c 'import glob; print(next(iter(glob.glob("/Applications/Xcode_26.3.app")),max(glob.glob("/Applications/Xcode_26*.app"))))')
+          test -d "$developer/Contents/Developer"
+          echo "DEVELOPER_DIR=$developer/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: ${{ matrix.architecture }}
+      - name: Check build environment
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          uname -m
+          xcrun swiftc -parse ios/Runner/Glass.swift
+          plutil -lint ios/Runner.xcodeproj/project.pbxproj
+          flutter --version
+          rustup show
+          rustup target add aarch64-apple-ios
+          pod --version
+      - run: flutter pub get
+      - run: flutter test --reporter expanded test/network_favorite_index_test.dart test/ios_glass_test.dart
+      - name: Build iOS device application without signing
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -f "$app/Info.plist"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$executable"
+          plutil -p "$app/Info.plist" | grep -E "MinimumOSVersion|DTSDKName|CFBundleIdentifier"
+          lipo -info "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
+          mkdir -p build/ios/unsigned/Payload
+          ditto "$app" build/ios/unsigned/Payload/Runner.app
+          cd build/ios/unsigned
+          zip -qry Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa Payload
+          unzip -t Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa
+          unzip -Z1 Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa > ipa-contents.txt
+          grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
+          grep -Fx "Payload/Runner.app/$executable" ipa-contents.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-Liquid-Glass-v2-iOS-Unsigned-${{ matrix.runner }}
+          path: build/ios/unsigned/Venera-1.6.3-Liquid-Glass-v2-Unsigned.ipa
+          if-no-files-found: error
