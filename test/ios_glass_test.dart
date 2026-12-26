@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/res.dart';
+import 'package:venera/utils/translations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
@@ -99,6 +103,78 @@ void main() {
         jump: () => calls++, previous: null, next: null)))));
     await tester.tap(find.text('50 / 1000'));
     expect(calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Page load survives rebuilds, error recovery and refresh without duplicate requests',
+      (tester) async {
+    appdata.settings['language'] = 'system';
+    appdata.settings['comicListDisplayMode'] = 'paging';
+    appdata.settings['comicDisplayMode'] = 'brief';
+    appdata.settings['comicTileScale'] = 1.0;
+    AppTranslation.translations = {};
+    final calls = <int>[];
+    final pending = Completer<Res<List<Comic>>>();
+    final key = GlobalKey<ComicListState>();
+    Widget screen() => MaterialApp(home: Scaffold(body: ComicList(
+      key: key,
+      loadPage: (page) async {
+        calls.add(page);
+        if (calls.length == 1) return pending.future;
+        return const Res<List<Comic>>([]);
+      },
+    )));
+    await tester.pumpWidget(screen());
+    await tester.pumpWidget(screen());
+    expect(calls, [1]);
+    pending.complete(const Res.error("SyntaxError: unexpected token: '<'"));
+    await tester.pumpAndSettle();
+    expect(find.byType(NetworkError), findsOneWidget);
+    expect(calls, [1]);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NetworkError), findsNothing);
+    expect(find.byType(SliverGridComics), findsOneWidget);
+    await tester.pumpWidget(screen());
+    expect(calls, [1, 1]);
+    key.currentState!.refresh();
+    await tester.pumpAndSettle();
+    expect(calls, [1, 1, 1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Leaving a category discards its late page result', (tester) async {
+    appdata.settings['comicListDisplayMode'] = 'paging';
+    final pending = Completer<Res<List<Comic>>>();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ComicList(
+      loadPage: (page) => pending.future,
+    ))));
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(const Res<List<Comic>>([]));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tabs recover after a downward scroll without changing layout',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(home: GlassViewport(
+      tabs: const ColoredBox(key: Key('bar'), color: Colors.blue),
+      child: ListView.builder(itemExtent: 70, itemCount: 80,
+        itemBuilder: (_, i) => Text('row $i')),
+    )));
+    final top = tester.getTopLeft(find.byKey(const Key('bar'))).dy;
+    final gesture = await tester.startGesture(const Offset(300, 420));
+    await gesture.moveBy(const Offset(0, -30));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, -160));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(find.byKey(const Key('bar'))).dy, greaterThan(top));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(const Key('bar'))).dy, top);
     expect(tester.takeException(), isNull);
   });
 }
