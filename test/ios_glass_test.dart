@@ -90,7 +90,7 @@ void main() {
         await tester.tap(find.byTooltip(action));
       }
       await tester.tap(find.text('1 / 31'));
-      await tester.tap(find.byKey(const Key('grid')));
+      await tester.tapAt(tester.getCenter(find.byKey(const Key('grid'))));
       expect([back, more, jump, step, body], [1, 1, 1, 1, 1]);
       expect(tester.takeException(), isNull);
     });
@@ -132,9 +132,14 @@ void main() {
     expect(find.byType(NetworkError), findsOneWidget);
     expect(calls, [1]);
     await tester.tap(find.text('Retry'));
+    await tester.pump();
     await tester.pumpAndSettle();
+    expect(calls, [1, 1]);
+    expect(key.currentState!.state['maxPage'], 1);
     expect(find.byType(NetworkError), findsNothing);
-    expect(find.byType(SliverGridComics), findsOneWidget);
+    // An empty sliver has no painted extent, so it may be offstage.
+    expect(find.byType(SliverGridComics, skipOffstage: false), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.pumpWidget(screen());
     expect(calls, [1, 1]);
     key.currentState!.refresh();
