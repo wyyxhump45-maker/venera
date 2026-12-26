@@ -290,6 +290,26 @@ class ContentDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      // Text input must have finite width before the keyboard changes viewInsets.
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: SizedBox(width: 420, child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (title != null) Padding(padding: const EdgeInsets.only(left: 12, bottom: 10),
+              child: Row(children: [
+                Expanded(child: Text(title!, style: Theme.of(context).textTheme.titleMedium)),
+                if (dismissible) CloseButton(onPressed: context.pop),
+              ])),
+            this.content,
+            if (actions.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 16),
+              child: OverflowBar(spacing: 6, alignment: MainAxisAlignment.end, children: actions)),
+          ]),
+        )),
+      );
+    }
     var content = SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -206,6 +206,19 @@ class _ChapterListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        selected: isActive,
+        selectedTileColor: context.colorScheme.primary.withValues(alpha: 0.10),
+        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (isDownloaded) const Icon(Icons.download_done_rounded, size: 20),
+          if (isActive) const Icon(Icons.check_rounded),
+        ]),
+        onTap: onTap,
+      ).paddingHorizontal(10);
+    }
     return InkWell(
       onTap: onTap,
       child: Container(

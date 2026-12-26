@@ -96,7 +96,9 @@ class _ExplorePageState extends State<ExplorePage>
     GlobalState.find<_SingleExplorePageState>(currentPageId).refresh();
   }
 
-  Widget buildFAB() => Material(
+  Widget buildFAB() => useIOSGlass
+      ? GlassControl(symbol: 'arrow.clockwise', label: "Refresh".tl, onPressed: refresh)
+      : Material(
         color: Colors.transparent,
         child: FloatingActionButton(
           key: const Key("FAB"),
@@ -207,7 +209,7 @@ class _ExplorePageState extends State<ExplorePage>
         ),
         Positioned(
           right: 16,
-          bottom: 16,
+          bottom: useIOSGlass ? MediaQuery.paddingOf(context).bottom + 6 : 16,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 150),
             reverseDuration: const Duration(milliseconds: 150),

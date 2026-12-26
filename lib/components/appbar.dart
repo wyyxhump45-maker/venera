@@ -1,5 +1,27 @@
 part of 'components.dart';
 
+// The folder screen keeps one menu hit target opposite the back button.
+List<Widget>? _glassActions(List<Widget>? actions) {
+  if (actions == null || actions.isEmpty) return actions;
+  if (actions.length > 2 || actions.last is! MenuButton) return actions;
+  final menu = actions.last as MenuButton;
+  final first = actions.first;
+  final refresh = first is Tooltip ? first.child : first;
+  final hasRefresh = refresh is IconButton && refresh.icon is Icon &&
+      (refresh.icon as Icon).icon == Icons.refresh && refresh.onPressed != null;
+  if (actions.length == 2 && !hasRefresh) return actions;
+  if (menu.entries.isEmpty || menu.entries.any((e) => e.color != null)) return actions;
+  return [
+    GlassControl(symbol: 'ellipsis', label: 'more'.tl, menu: [
+      if (hasRefresh)
+        (label: 'Refresh'.tl, symbol: 'arrow.clockwise', action: (refresh as IconButton).onPressed!),
+      for (final entry in menu.entries)
+        (label: entry.text, symbol: entry.icon == Icons.sync ? 'arrow.triangle.2.circlepath' : '',
+         action: entry.onClick),
+    ]),
+  ];
+}
+
 class Appbar extends StatefulWidget implements PreferredSizeWidget {
   const Appbar({
     required this.title,
@@ -77,6 +99,14 @@ class _AppbarState extends State<Appbar> {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return GlassHeader(
+        top: context.padding.top,
+        leading: widget.leading ?? const BackButton(),
+        title: widget.title,
+        actions: _glassActions(widget.actions),
+      );
+    }
     var content = Container(
       decoration: BoxDecoration(
         color: widget.backgroundColor ??
@@ -195,6 +225,14 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
+    if (useIOSGlass) {
+      return GlassHeader(
+        top: topPadding,
+        leading: leading ?? (Navigator.of(context).canPop() ? const BackButton() : null),
+        title: title,
+        actions: _glassActions(actions),
+      );
+    }
     var body = Row(
       children: [
         const SizedBox(width: 8),
@@ -352,7 +390,7 @@ class _AppTabBarState extends State<AppTabBar> {
       controller: _controller,
       color: context.colorScheme.primary,
       padding: tabPadding,
-      radius: tabRadius,
+      radius: useIOSGlass ? 20 : tabRadius,
     );
     if (old != null && old.offsets != null && old.itemHeight != null) {
       painter!.update(old.offsets!, old.itemHeight!);
@@ -399,7 +437,7 @@ class _AppTabBarState extends State<AppTabBar> {
       key: tabBarKey,
       height: _kTabHeight,
       width: double.infinity,
-      decoration: widget.withUnderLine
+      decoration: widget.withUnderLine && !useIOSGlass
           ? BoxDecoration(
               border: Border(
                 bottom: BorderSide(
@@ -762,29 +800,20 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      height: _kAppBarHeight + topPadding,
-      width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
+    final fields = Row(
         children: [
           const SizedBox(width: 8),
-          const BackButton(),
+          if (!useIOSGlass) const BackButton()
+          else const Icon(Icons.search, size: 20),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: TextField(
+                textInputAction: useIOSGlass ? TextInputAction.search : null,
                 focusNode: focusNode,
                 controller: editingController,
                 decoration: InputDecoration(
+                  filled: useIOSGlass ? false : null,
                   hintText: "Search".tl,
                   border: InputBorder.none,
                 ),
@@ -813,7 +842,30 @@ class _SliverSearchBarDelegate extends SliverPersistentHeaderDelegate {
           if (action != null) action!,
           const SizedBox(width: 8),
         ],
+      );
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
+        child: Row(children: [
+          GlassHeader.button(context, const BackButton()),
+          const SizedBox(width: 8),
+          Expanded(child: GlassSurface(child: SizedBox(height: 46, child: fields))),
+        ]),
+      );
+    }
+    return Container(
+      height: _kAppBarHeight + topPadding,
+      width: double.infinity,
+      padding: EdgeInsets.only(top: topPadding),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
       ),
+      child: fields,
     );
   }
 
@@ -869,27 +921,19 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
-    return Container(
-      height: _kAppBarHeight + topPadding,
-      width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
+    final fields = Row(
         children: [
           const SizedBox(width: 8),
-          const BackButton(),
+          if (!useIOSGlass) const BackButton()
+          else const Icon(Icons.search, size: 20),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: TextField(
+                textInputAction: useIOSGlass ? TextInputAction.search : null,
                 controller: _editingController,
                 decoration: InputDecoration(
+                  filled: useIOSGlass ? false : null,
                   hintText: "Search".tl,
                   border: InputBorder.none,
                 ),
@@ -916,7 +960,29 @@ class _SearchBarState extends State<AppSearchBar> with _SearchBarMixin {
           if (widget.action != null) widget.action!,
           const SizedBox(width: 8),
         ],
+      );
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(10, topPadding + 3, 10, 3),
+        child: Row(children: [
+          GlassHeader.button(context, const BackButton()),
+          const SizedBox(width: 8),
+          Expanded(child: GlassSurface(child: SizedBox(height: 46, child: fields))),
+        ]),
+      );
+    }
+    return Container(
+      height: _kAppBarHeight + topPadding,
+      width: double.infinity,
+      padding: EdgeInsets.only(top: topPadding),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
       ),
+      child: fields,
     );
   }
 }

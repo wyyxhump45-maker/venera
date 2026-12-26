@@ -38,7 +38,7 @@ class HomePage extends StatelessWidget {
         const FollowUpdatesWidget(),
         const _ComicSourceWidget(),
         const ImageFavorites(),
-        SliverPadding(padding: EdgeInsets.only(top: context.padding.bottom)),
+        if (!useIOSGlass) SliverPadding(padding: EdgeInsets.only(top: context.padding.bottom)),
       ],
     );
     return context.width > changePoint ? widget.paddingHorizontal(8) : widget;
@@ -50,6 +50,30 @@ class _SearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+          child: Material(
+            color: context.colorScheme.onSurface.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => context.to(() => const SearchPage()),
+              child: SizedBox(
+                height: 46,
+                child: Row(children: [
+                  const SizedBox(width: 14),
+                  Icon(Icons.search, color: context.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Text('Search'.tl, style: ts.s16.withColor(context.colorScheme.onSurfaceVariant)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return SliverToBoxAdapter(
       child: Container(
         height: App.isMobile ? 52 : 46,

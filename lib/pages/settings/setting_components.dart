@@ -42,12 +42,13 @@ class _SwitchSettingState extends State<_SwitchSetting> {
         ? appdata.settings.getDeviceReaderSetting(widget.settingKey)
         : appdata.settings[widget.settingKey];
 
+    if (widget.settingKey == 'iosGlass') value ??= true;
     assert(value is bool);
 
     return ListTile(
       title: Text(widget.title),
       subtitle: widget.subtitle == null ? null : Text(widget.subtitle!),
-      trailing: Switch(
+      trailing: (useIOSGlass ? Switch.adaptive : Switch.new)(
         value: value,
         onChanged: (value) {
           setState(() {
@@ -186,7 +187,7 @@ class _DoubleLineSelectSettingsState extends State<_DoubleLineSelectSettings> {
     return ListTile(
       title: Row(
         children: [
-          Text(widget.title),
+          Flexible(child: Text(widget.title)),
           const SizedBox(width: 4),
           if (widget.help != null)
             Button.icon(
@@ -217,11 +218,18 @@ class _DoubleLineSelectSettingsState extends State<_DoubleLineSelectSettings> {
       subtitle: Text(widget.optionTranslation[value] ?? "None"),
       trailing: const Icon(Icons.arrow_drop_down),
       onTap: () {
+        Future<String?> pick() async {
+          if (useIOSGlass) {
+            final keys = widget.optionTranslation.keys.toList();
+            final index = await chooseIOS(context, widget.title,
+              widget.optionTranslation.values.toList(), keys.indexOf(value));
+            return index == null ? null : keys[index];
+          }
         var renderBox = context.findRenderObject() as RenderBox;
         var offset = renderBox.localToGlobal(Offset.zero);
         var size = renderBox.size;
         var rect = offset & size;
-        showMenu(
+        return showMenu<String>(
           elevation: 3,
           color: context.brightness == Brightness.light
               ? const Color(0xFFF6F6F6)
@@ -240,8 +248,10 @@ class _DoubleLineSelectSettingsState extends State<_DoubleLineSelectSettings> {
                 ),
               )
               .toList(),
-        ).then((value) {
-          if (value != null) {
+        );
+        }
+        pick().then((value) {
+          if (mounted && value != null) {
             setState(() {
               if (widget.comicId != null) {
                 appdata.settings.setReaderSetting(
@@ -425,7 +435,7 @@ class _SliderSettingState extends State<_SliderSetting> {
     return ListTile(
       title: Text(widget.title, softWrap: true, maxLines: 2),
       trailing: Text(value.toString(), style: ts.s12),
-      subtitle: Slider(
+      subtitle: (useIOSGlass ? Slider.adaptive : Slider.new)(
         value: value,
         onChanged: (value) {
           if (value.toInt() == value) {

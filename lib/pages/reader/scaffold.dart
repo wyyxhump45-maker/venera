@@ -11,6 +11,11 @@ class _ReaderScaffold extends StatefulWidget {
 
 class _ReaderScaffoldState extends State<_ReaderScaffold> {
   bool _isOpen = false;
+  bool _keepTools = false;
+
+  void _finishClosing() {
+    if (mounted && !_isOpen && _keepTools) setState(() => _keepTools = false);
+  }
 
   static const kTopBarHeight = 56.0;
 
@@ -115,6 +120,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     }
     setState(() {
       _isOpen = !_isOpen;
+      _keepTools = _isOpen || !MediaQuery.disableAnimationsOf(context);
     });
   }
 
@@ -126,6 +132,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final mountTools = !useIOSGlass || _isOpen || _keepTools;
+    final move = useIOSGlass && MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero : const Duration(milliseconds: 180);
     final isOnChapterCommentsPage = context.reader.isOnChapterCommentsPage;
     return Stack(
       children: [
@@ -146,21 +155,22 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           child: buildEpChangeButton(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: move,
+          onEnd: useIOSGlass ? _finishClosing : null,
           top: _isOpen ? 0 : -(kTopBarHeight + context.padding.top),
           left: 0,
           right: 0,
           height: kTopBarHeight + context.padding.top,
-          child: buildTop(),
+          child: mountTools ? buildTop() : const SizedBox.shrink(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: move,
           bottom: _isOpen
               ? 0
-              : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom),
+              : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom + (useIOSGlass ? 8 : 0)),
           left: 0,
           right: 0,
-          child: buildBottom(),
+          child: mountTools ? buildBottom() : const SizedBox.shrink(),
         ),
       ],
     );
@@ -172,19 +182,27 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         context.reader.chapter - 1,
       );
 
-    return BlurEffect(
-      child: Container(
-        padding: EdgeInsets.only(top: context.padding.top),
-        decoration: BoxDecoration(
-          color: context.colorScheme.surface.toOpacity(0.92),
-          border: Border(
-            bottom: BorderSide(
-              color: Colors.grey.toOpacity(0.5),
-              width: 0.5,
-            ),
-          ),
+    if (useIOSGlass) {
+      return Padding(
+        padding: EdgeInsets.only(left: context.padding.left, right: context.padding.right),
+        child: GlassHeader(
+          top: context.padding.top,
+          leading: const BackButton(),
+          title: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(context.reader.widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (epName != null)
+              Text(epName, style: ts.s12, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
+          actions: [
+            if (shouldShowChapterComments())
+              GlassControl(symbol: 'bubble.left', label: "Chapter Comments".tl,
+                onPressed: openChapterComments),
+            GlassControl(symbol: 'gearshape', label: "Settings".tl, onPressed: openSetting),
+          ],
         ),
-        child: Padding(
+      );
+    }
+    final actions = Padding(
           padding: EdgeInsets.only(
             left: context.padding.left,
             right: context.padding.right,
@@ -238,7 +256,20 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               const SizedBox(width: 8),
             ],
           ),
+        );
+    return BlurEffect(
+      child: Container(
+        padding: EdgeInsets.only(top: context.padding.top),
+        decoration: BoxDecoration(
+          color: context.colorScheme.surface.toOpacity(0.92),
+          border: Border(
+            bottom: BorderSide(
+              color: Colors.grey.toOpacity(0.5),
+              width: 0.5,
+            ),
+          ),
         ),
+        child: actions,
       ),
     );
   }
@@ -388,7 +419,69 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     }
   }
 
+  Widget _nativeReaderBar() {
+    final reader = context.reader;
+    final total = reader.maxPage < 1 ? 1 : reader.maxPage;
+    final controls = <({String icon, String title, VoidCallback action})>[
+      (icon: isLiked() ? 'heart.fill' : 'heart', title: "Collect the image".tl, action: addImageFavorite),
+      (icon: reader.autoPageTurningTimer != null ? 'pause.circle.fill' : 'timer',
+        title: "Auto Page Turning".tl, action: () {
+          reader.autoPageTurning(reader.cid, reader.type);
+          update();
+        }),
+      if (reader.widget.chapters != null)
+        (icon: 'list.bullet', title: "Chapters".tl, action: openChapterDrawer),
+      (icon: 'arrow.down.to.line', title: "Save Image".tl, action: saveCurrentImage),
+      (icon: 'square.and.arrow.up', title: "Share".tl, action: share),
+    ];
+    void step(bool forward) {
+      if (forward) {
+        if (reader.chapter < reader.maxChapter) {
+          reader.toNextChapter();
+        } else {
+          reader.toPage(total);
+        }
+      } else {
+        if (reader.chapter > 1) {
+          reader.toPrevChapter();
+        } else {
+          reader.toPage(1);
+        }
+      }
+    }
+    final back = MaterialLocalizations.of(context).previousPageTooltip;
+    final next = MaterialLocalizations.of(context).nextPageTooltip;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(context.padding.left + 12, 0, context.padding.right + 12,
+        context.padding.bottom.clamp(8.0, 24.0).toDouble()),
+      child: SizedBox(height: kBottomBarHeight,
+        child: IOSPanel(
+          options: {
+            'kind': 'reader', 'progress': 'Page'.tl, 'reverse': isReversed,
+            'labels': [isReversed ? next : back, isReversed ? back : next,
+              for (final control in controls) control.title],
+            'icons': [for (final control in controls) control.icon],
+          },
+          values: {'page': reader.page.clamp(1, total), 'total': total},
+          onEvent: (event, index) {
+            if (!mounted || !_isOpen || reader.isPageAnimating) return;
+            if (event == 'page' && index > 0 && index <= reader.maxPage) {
+              reader.toPage(index);
+            } else if (event == 'action' && index >= 0) {
+              if (index < 2) {
+                step((index == 1) != isReversed);
+              } else if (index - 2 < controls.length) {
+                controls[index - 2].action();
+              }
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   Widget buildBottom() {
+    if (useIOSGlass) return _nativeReaderBar();
     // Use maxPage for display (excluding chapter comments page)
     final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
     var text = "E${context.reader.chapter} : P$displayPage";

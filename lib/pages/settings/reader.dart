@@ -96,7 +96,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
         !isEnabledSpecificSettings &&
         appdata.settings.isDeviceSpecificSettingsEnabled();
 
-    return SmoothCustomScrollView(
+    return _SettingsScroll(
       slivers: [
         SliverAppbar(title: Text("Reading".tl)),
         if (comicId != null && sourceKey != null)

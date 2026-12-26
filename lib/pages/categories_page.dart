@@ -200,6 +200,7 @@ class _CategoryPage extends StatelessWidget {
       }
     }
     return SingleChildScrollView(
+      padding: useIOSGlass ? EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,

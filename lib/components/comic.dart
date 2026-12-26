@@ -943,6 +943,7 @@ class ComicList extends StatefulWidget {
     this.loadPage,
     this.loadNext,
     this.leadingSliver,
+    this.pageTitle,
     this.trailingSliver,
     this.errorLeading,
     this.menuBuilder,
@@ -956,6 +957,7 @@ class ComicList extends StatefulWidget {
   final Future<Res<List<Comic>>> Function(String? next)? loadNext;
 
   final Widget? leadingSliver;
+  final String? pageTitle;
 
   final Widget? trailingSliver;
 
@@ -1046,10 +1048,95 @@ class ComicListState extends State<ComicList> {
     setState(() {});
   }
 
+  bool _presenting = false;
+
+  Future<void> _jumpToPage() async {
+    if (_presenting) return;
+    if (useIOSGlass) {
+      _presenting = true;
+      try {
+        final selected = await presentation.invokeMethod<int>('jump', {
+          'title': 'Jump to page'.tl, 'current': _page, 'maximum': _maxPage,
+          'hint': _maxPage == null ? 'Page'.tl : '1 – $_maxPage',
+          'confirm': 'Jump'.tl, 'cancel': 'Cancel'.tl,
+          'dark': Theme.of(context).brightness == Brightness.dark,
+        });
+        if (mounted && selected != null) _stepPage(selected - _page);
+        return;
+      } on PlatformException {
+        // Use the ordinary Flutter dialog if no host controller is available.
+      } on MissingPluginException {
+        // Flutter-only host.
+      } finally {
+        _presenting = false;
+      }
+    }
+    if (!mounted) return;
+    String value = '';
+    showDialog(
+      context: App.rootContext,
+      builder: (context) {
+        return ContentDialog(
+          title: "Jump to page".tl,
+          content: TextField(
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: "Page".tl,
+            ),
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.digitsOnly
+            ],
+            onChanged: (v) {
+              value = v;
+            },
+          ).paddingHorizontal(16),
+          actions: [
+            Button.filled(
+              onPressed: () {
+                Navigator.of(context).pop();
+                if (!mounted) return;
+                var page = int.tryParse(value);
+                if (page == null) {
+                  context.showMessage(message: "Invalid page".tl);
+                } else {
+                  if (page > 0 &&
+                      (_maxPage == null || page <= _maxPage!)) {
+                    setState(() {
+                      _error = null;
+                      _page = page;
+                    });
+                  } else {
+                    context.showMessage(
+                        message: "Invalid page".tl);
+                  }
+                }
+              },
+              child: Text("Jump".tl),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _stepPage(int step) {
+    final target = _page + step;
+    if (target < 1 || (_maxPage != null && target > _maxPage!)) return;
+    setState(() {
+      _error = null;
+      _page = target;
+    });
+  }
+
   Widget _buildPageSelector() {
-    return Row(
+    final glass = useIOSGlass;
+    final row = Row(
       children: [
         FilledButton(
+          style: glass ? FilledButton.styleFrom(
+            backgroundColor: Colors.transparent, foregroundColor: context.colorScheme.primary,
+            disabledBackgroundColor: Colors.transparent, padding: EdgeInsets.zero,
+          ) : null,
           onPressed: _page > 1
               ? () {
                   setState(() {
@@ -1058,71 +1145,30 @@ class ComicListState extends State<ComicList> {
                   });
                 }
               : null,
-          child: Text("Back".tl),
-        ).fixWidth(84),
+          child: glass ? Icon(Icons.chevron_left, semanticLabel: "Back".tl) : Text("Back".tl),
+        ).fixWidth(glass ? 52 : 84),
         Expanded(
           child: Center(
             child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainer,
+              color: glass ? Colors.transparent : Theme.of(context).colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  String value = '';
-                  showDialog(
-                    context: App.rootContext,
-                    builder: (context) {
-                      return ContentDialog(
-                        title: "Jump to page".tl,
-                        content: TextField(
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: "Page".tl,
-                          ),
-                          inputFormatters: <TextInputFormatter>[
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
-                          onChanged: (v) {
-                            value = v;
-                          },
-                        ).paddingHorizontal(16),
-                        actions: [
-                          Button.filled(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              var page = int.tryParse(value);
-                              if (page == null) {
-                                context.showMessage(message: "Invalid page".tl);
-                              } else {
-                                if (page > 0 &&
-                                    (_maxPage == null || page <= _maxPage!)) {
-                                  setState(() {
-                                    _error = null;
-                                    _page = page;
-                                  });
-                                } else {
-                                  context.showMessage(
-                                      message: "Invalid page".tl);
-                                }
-                              }
-                            },
-                            child: Text("Jump".tl),
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
+                onTap: _jumpToPage,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text("Page $_page / ${_maxPage ?? '?'}"),
+                  child: glass ? Text("$_page / ${_maxPage ?? '?'}", maxLines: 1) : Text("Page $_page / ${_maxPage ?? '?'}"),
                 ),
               ),
             ),
           ),
         ),
         FilledButton(
+          style: glass ? FilledButton.styleFrom(
+            backgroundColor: Colors.transparent, foregroundColor: context.colorScheme.primary,
+            disabledBackgroundColor: Colors.transparent, padding: EdgeInsets.zero,
+          ) : null,
           onPressed: _page < (_maxPage ?? (_page + 1))
               ? () {
                   setState(() {
@@ -1131,10 +1177,21 @@ class ComicListState extends State<ComicList> {
                   });
                 }
               : null,
-          child: Text("Next".tl),
-        ).fixWidth(84),
+          child: glass ? Icon(Icons.chevron_right, semanticLabel: "Next".tl) : Text("Next".tl),
+        ).fixWidth(glass ? 52 : 84),
       ],
-    ).paddingVertical(8).paddingHorizontal(16);
+    );
+    if (!glass) return row.paddingVertical(8).paddingHorizontal(16);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Material(
+          color: context.colorScheme.onSurface.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(24),
+          child: row,
+        ),
+      ),
+    ).paddingVertical(8).paddingHorizontal(12);
   }
 
   Widget _buildSliverPageSelector() {
@@ -1219,6 +1276,8 @@ class ComicListState extends State<ComicList> {
     if (_error != null) {
       return Column(
         children: [
+          if (useIOSGlass && widget.pageTitle != null)
+            Appbar(title: Text(widget.pageTitle!)),
           if (widget.errorLeading != null) widget.errorLeading!,
           _buildPageSelector(),
           Expanded(
@@ -1239,27 +1298,53 @@ class ComicListState extends State<ComicList> {
       _loadPage(_page);
       return Column(
         children: [
+          if (useIOSGlass && widget.pageTitle != null)
+            Appbar(title: Text(widget.pageTitle!)),
           if (widget.errorLeading != null) widget.errorLeading!,
           const Expanded(
             child: Center(
-              child: CircularProgressIndicator(),
+              child: CircularProgressIndicator.adaptive(),
             ),
           ),
         ],
       );
     }
+    final compact = useIOSGlass && _maxPage != 1;
+    final header = widget.leadingSliver;
+    final inline = compact && header is SliverAppbar;
+    final titleBar = useIOSGlass && widget.pageTitle != null;
+    final pager = GlassPageTitle(
+      title: header is SliverAppbar ? header.title :
+          (titleBar ? Text(widget.pageTitle!) : null),
+      counter: '$_page / ${_maxPage ?? '?'}',
+      jump: _jumpToPage,
+      previous: _page > 1 ? () => _stepPage(-1) : null,
+      next: _maxPage == null || _page < _maxPage! ? () => _stepPage(1) : null,
+    );
     return SmoothCustomScrollView(
       key: enablePageStorage ? PageStorageKey('scroll$_page') : null,
       controller: widget.controller,
       slivers: [
-        if (widget.leadingSliver != null) widget.leadingSliver!,
-        if (_maxPage != 1) _buildSliverPageSelector(),
+        if (titleBar)
+          SliverAppbar(title: compact ? pager : Text(widget.pageTitle!)),
+        if (inline && header is SliverAppbar)
+          SliverAppbar(
+            key: header.key, title: pager,
+            actions: header.actions, leading: header.leading,
+            style: header.style, radius: header.radius,
+          )
+        else if (header != null) header,
+        if (compact && !inline && !titleBar)
+          SliverToBoxAdapter(child: pager),
+        if (!useIOSGlass && _maxPage != 1) _buildSliverPageSelector(),
         SliverGridComics(
           comics: _data[_page] ?? const [],
           menuBuilder: widget.menuBuilder,
         ),
-        if (_data[_page]!.length > 6 && _maxPage != 1)
+        if (!useIOSGlass && _data[_page]!.length > 6 && _maxPage != 1)
           _buildSliverPageSelector(),
+        if (compact && !inline && !titleBar && (_data[_page]?.length ?? 0) > 6)
+          SliverSafeArea(top: false, sliver: SliverToBoxAdapter(child: pager)),
         if (widget.trailingSliver != null) widget.trailingSliver!,
       ],
     );

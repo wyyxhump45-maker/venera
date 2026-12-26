@@ -117,7 +117,12 @@ class _PopUpWidgetScaffoldState extends State<PopUpWidgetScaffold> {
     return Material(
       child: Column(
         children: [
-          Container(
+          if (useIOSGlass)
+            GlassHeader(top: context.padding.top, title: Text(widget.title),
+              leading: GlassControl(symbol: 'xmark', label: "Close".tl,
+                onPressed: () => context.canPop() ? context.pop() : App.pop()),
+              actions: widget.tailing)
+          else Container(
             height: 56 + context.padding.top,
             padding: EdgeInsets.only(top: context.padding.top),
             width: double.infinity,

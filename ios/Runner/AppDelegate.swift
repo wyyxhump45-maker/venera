@@ -16,9 +16,23 @@ import Foundation // 添加此行
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    if let registrar = self.registrar(forPlugin: "VeneraGlass") {
+      registrar.register(GlassFactory(registrar.messenger()), withId: "venera/glass")
+    }
 
     guard let controller = window?.rootViewController as? FlutterViewController else {
           fatalError("rootViewController is not of type FlutterViewController")
+    }
+
+    let presentation = FlutterMethodChannel(name: "venera/presentation", binaryMessenger: controller.binaryMessenger)
+    presentation.setMethodCallHandler { [weak controller] call, reply in
+      guard let controller = controller, controller.viewIfLoaded?.window != nil,
+            controller.presentedViewController == nil,
+            let args = call.arguments as? [String: Any] else {
+        reply(FlutterError(code: "not_available", message: nil, details: nil))
+        return
+      }
+      GlassPresentation.present(call.method, options: args, from: controller, reply: reply)
     }
 
     let methodChannel = FlutterMethodChannel(name: "venera/method_channel", binaryMessenger: controller.binaryMessenger)

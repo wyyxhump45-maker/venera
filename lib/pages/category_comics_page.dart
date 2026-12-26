@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:venera/components/components.dart";
 import "package:venera/foundation/app.dart";
+import "package:venera/foundation/appdata.dart";
 import "package:venera/foundation/comic_source/comic_source.dart";
 import "package:venera/utils/translations.dart";
 
@@ -107,7 +108,8 @@ class _CategoryComicsPageState extends State<CategoryComicsPage> {
 
   @override
   Widget build(BuildContext context) {
-    var topPadding = context.padding.top + 56.0;
+    final inline = useIOSGlass && appdata.settings['comicListDisplayMode'] == 'paging';
+    var topPadding = inline ? 0.0 : context.padding.top + 56.0;
 
     Widget body;
 
@@ -125,6 +127,7 @@ class _CategoryComicsPageState extends State<CategoryComicsPage> {
       );
     } else {
       body = ComicList(
+        pageTitle: inline ? widget.category : null,
         key: Key(widget.category + optionsValue.toString()),
         errorLeading: buildOptions().paddingTop(topPadding),
         leadingSliver: buildOptions().paddingTop(topPadding).toSliver(),
@@ -135,7 +138,7 @@ class _CategoryComicsPageState extends State<CategoryComicsPage> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: Appbar(title: Text(widget.category)),
+      appBar: inline && body is ComicList ? null : Appbar(title: Text(widget.category)),
       body: body,
     );
   }

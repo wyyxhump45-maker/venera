@@ -947,7 +947,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
           var current = source.data['settings'][key] ?? item.value['default'];
           yield ListTile(
             title: Text((item.value['title'] as String).ts(source.key)),
-            trailing: Switch(
+            trailing: (useIOSGlass ? Switch.adaptive : Switch.new)(
               value: current,
               onChanged: (v) {
                 source.data['settings'][key] = v;
@@ -1002,6 +1002,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
     final bool logged = source.isLogged;
     if (!logged) {
       yield ListTile(
+        leading: useIOSGlass ? const Icon(Icons.account_circle_outlined) : null,
         title: Text("Log in".tl),
         trailing: const Icon(Icons.arrow_right),
         onTap: () async {
@@ -1028,6 +1029,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
       if (source.data["account"] is List) {
         bool loading = _reLogin[source.key] == true;
         yield ListTile(
+          leading: useIOSGlass ? const Icon(Icons.refresh_rounded) : null,
           title: Text("Re-login".tl),
           subtitle: Text("Click if login expired".tl),
           onTap: () async {
@@ -1058,6 +1060,7 @@ class _SliverComicSourceState extends State<_SliverComicSource> {
         );
       }
       yield ListTile(
+        textColor: useIOSGlass ? context.colorScheme.error : null,
         title: Text("Log out".tl),
         onTap: () {
           source.data["account"] = null;

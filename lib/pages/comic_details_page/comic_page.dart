@@ -357,10 +357,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   Widget buildActions() {
     bool isMobile = context.width < changePoint;
     bool hasHistory = history != null && (history!.ep > 1 || history!.page > 1);
-    return SliverLazyToBoxAdapter(
-      child: Column(
-        children: [
-          ListView(
+    Widget actions = ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
@@ -422,8 +419,29 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 iconColor: context.useTextColor(Colors.blue),
               ),
             ],
-          ).fixHeight(48),
-          if (isMobile)
+          ).fixHeight(48);
+    if (useIOSGlass && isMobile) {
+      actions = actions.paddingVertical(4);
+    }
+    return SliverLazyToBoxAdapter(
+      child: Column(
+        children: [
+          actions,
+          if (isMobile && useIOSGlass)
+            Row(children: [
+              Expanded(child: GlassControl(
+                symbol: 'arrow.down.to.line', label: 'Download'.tl,
+                text: 'Download'.tl, onPressed: download,
+              )),
+              const SizedBox(width: 10),
+              Expanded(child: GlassControl(
+                symbol: 'book.fill', prominent: true,
+                label: hasHistory ? 'Continue'.tl : 'Read'.tl,
+                text: hasHistory ? 'Continue'.tl : 'Read'.tl,
+                onPressed: hasHistory ? continueRead : read,
+              )),
+            ]).paddingHorizontal(14).paddingVertical(8)
+          else if (isMobile)
             Row(
               children: [
                 Expanded(
@@ -810,16 +828,7 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: context.colorScheme.outlineVariant,
-          width: 0.6,
-        ),
-      ),
-      child: InkWell(
+    final control = InkWell(
         onTap: () {
           if (!(isLoading ?? false)) {
             onPressed();
@@ -845,7 +854,27 @@ class _ActionButton extends StatelessWidget {
             ],
           ).paddingHorizontal(16),
         ),
+      );
+    if (useIOSGlass && context.width < changePoint) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: ElasticGlass(
+          child: Material(
+            color: isActive == true ? context.colorScheme.primary.withValues(alpha: 0.13)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+            child: control,
+          ),
+        ),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: context.colorScheme.outlineVariant, width: 0.6),
       ),
+      child: control,
     );
   }
 }

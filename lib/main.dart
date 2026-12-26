@@ -162,7 +162,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         'sans-serif'
       ];
     }
-    return ThemeData(
+    final base = ThemeData(
       colorScheme: SeedColorScheme.fromSeeds(
         primaryKey: primary,
         secondaryKey: secondary,
@@ -172,6 +172,24 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ),
       fontFamily: font,
       fontFamilyFallback: fallback,
+    );
+    if (!useIOSGlass) return base;
+    return base.copyWith(
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      listTileTheme: const ListTileThemeData(
+        horizontalTitleGap: 12,
+        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+      ),
+      dividerTheme: DividerThemeData(
+        color: base.colorScheme.onSurface.withValues(alpha: 0.13), thickness: 0.5),
+      bottomSheetTheme: const BottomSheetThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true, fillColor: base.colorScheme.onSurface.withValues(alpha: 0.065),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      ),
     );
   }
 

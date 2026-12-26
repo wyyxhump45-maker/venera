@@ -1,0 +1,91 @@
+name: Venera iOS Glass V3
+on:
+  push:
+    branches: [ios-glass-v3-1.6.3]
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify stable core and iOS identity
+        run: |
+          base=959043568c590a2d320371740cd4274a18866409
+          git fetch --depth=1 origin "$base"
+          git diff --exit-code "$base" HEAD -- lib/foundation lib/network lib/utils lib/pages/reader/reader.dart pubspec.yaml pubspec.lock ios/Runner/Info.plist ios/Podfile ios/Podfile.lock
+          git diff "$base" HEAD -- ios/Runner.xcodeproj/project.pbxproj | grep -E '^[+-]' | grep -vE 'Glass.swift|^\+\+\+|^---' && exit 1 || true
+          git diff --name-only "$base" HEAD -- lib | grep '\.dart$' > "$RUNNER_TEMP/changed.txt"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - name: Analyze changed sources
+        id: analyze
+        run: dart analyze --no-fatal-warnings $(cat "$RUNNER_TEMP/changed.txt") test/ios_glass_test.dart
+      - if: always()
+        run: flutter test --reporter expanded test/network_favorite_index_test.dart test/ios_glass_test.dart
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26 for the native glass SDK
+        run: |
+          set -euo pipefail
+          developer=$(python3 -c 'import glob; print(next(iter(glob.glob("/Applications/Xcode_26.3.app")),max(glob.glob("/Applications/Xcode_26*.app"))))')
+          test -d "$developer/Contents/Developer"
+          echo "DEVELOPER_DIR=$developer/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+      - name: Check build environment
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          uname -m
+          xcrun swiftc -parse ios/Runner/Glass.swift
+          plutil -lint ios/Runner.xcodeproj/project.pbxproj
+          flutter --version
+          rustup show
+          rustup target add aarch64-apple-ios
+          pod --version
+      - run: flutter pub get
+      - run: flutter test --reporter expanded test/network_favorite_index_test.dart test/ios_glass_test.dart
+      - name: Typecheck UIKit bridge with minimum deployment target
+        run: |
+          flutter precache --ios
+          engine="$FLUTTER_ROOT/bin/cache/artifacts/engine/ios-release/Flutter.xcframework/ios-arm64"
+          if test -d "$engine/Flutter.framework"; then
+            xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios14.0 -F "$engine" ios/Runner/Glass.swift
+          fi
+      - name: Build iOS device application without signing
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -f "$app/Info.plist"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$executable"
+          plutil -p "$app/Info.plist" | grep -E "MinimumOSVersion|DTSDKName|CFBundleIdentifier"
+          lipo -info "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
+          mkdir -p build/ios/unsigned/Payload
+          ditto "$app" build/ios/unsigned/Payload/Runner.app
+          cd build/ios/unsigned
+          zip -qry Venera-1.6.3-Liquid-Glass-v3-Unsigned.ipa Payload
+          unzip -t Venera-1.6.3-Liquid-Glass-v3-Unsigned.ipa
+          unzip -Z1 Venera-1.6.3-Liquid-Glass-v3-Unsigned.ipa > ipa-contents.txt
+          grep -Fx 'Payload/Runner.app/Info.plist' ipa-contents.txt
+          grep -Fx "Payload/Runner.app/$executable" ipa-contents.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Venera-Liquid-Glass-v3-iOS-Unsigned
+          path: build/ios/unsigned/Venera-1.6.3-Liquid-Glass-v3-Unsigned.ipa
+          if-no-files-found: error

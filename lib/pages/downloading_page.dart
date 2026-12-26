@@ -52,7 +52,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
   @override
   Widget build(BuildContext context) {
     return PopUpWidgetScaffold(
-      title: "",
+      title: useIOSGlass ? "Downloads".tl : "",
       body: ListView.builder(
         itemCount: LocalManager().downloadingTasks.length + 1,
         itemBuilder: (BuildContext context, int i) {
@@ -104,7 +104,19 @@ class _DownloadingPageState extends State<DownloadingPage> {
               style: ts.s18.bold,
             ),
           const Spacer(),
-          if (first?.isPaused == true || first?.isError == true)
+          if (useIOSGlass && first != null)
+            GlassControl(
+              symbol: first.isPaused || first.isError ? 'play.fill' : 'pause.fill',
+              label: first.isPaused || first.isError ? "Start".tl : "Pause".tl,
+              onPressed: () {
+                if (first.isPaused || first.isError) {
+                  first.resume();
+                } else {
+                  first.pause();
+                }
+              },
+            )
+          else if (first?.isPaused == true || first?.isError == true)
             OutlinedButton(
               child: Row(
                 children: [

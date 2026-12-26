@@ -30,6 +30,43 @@ part 'about.dart';
 part 'network.dart';
 part 'debug.dart';
 
+// Keep each setting and its existing persistence callbacks in its own sliver.
+class _SettingsScroll extends StatelessWidget {
+  const _SettingsScroll({required this.slivers});
+  final List<Widget> slivers;
+  @override
+  Widget build(BuildContext context) {
+    if (!useIOSGlass) return SmoothCustomScrollView(slivers: slivers);
+    final grouped = <Widget>[];
+    final dark = context.brightness == Brightness.dark;
+    const corner = Radius.circular(17);
+    for (int i = 0; i < slivers.length; i++) {
+      final row = slivers[i];
+      if (row is! SliverToBoxAdapter || row.child == null) {
+        grouped.add(row);
+        continue;
+      }
+      final start = i == 0 || slivers[i - 1] is! SliverToBoxAdapter;
+      final end = i + 1 == slivers.length || slivers[i + 1] is! SliverToBoxAdapter;
+      grouped.add(SliverToBoxAdapter(key: row.key, child: Padding(
+        padding: EdgeInsets.fromLTRB(14, start ? 8 : 0, 14, end ? 10 : 0),
+        child: Material(
+          color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+          borderRadius: BorderRadius.vertical(
+            top: start ? corner : Radius.zero, bottom: end ? corner : Radius.zero),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            row.child!,
+            if (!end) const Divider(indent: 16, height: 0.5, thickness: 0.5),
+          ]),
+        ),
+      )));
+    }
+    return ColoredBox(color: dark ? Colors.black : const Color(0xFFF2F2F7),
+      child: SmoothCustomScrollView(slivers: grouped));
+  }
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({this.initialPage = -1, super.key});
 
@@ -142,6 +179,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget buildLeft() {
+    if (useIOSGlass && !enableTwoViews) {
+      return Column(children: [
+        GlassHeader(top: context.padding.top, leading: const BackButton(),
+          title: Text("Settings".tl)),
+        Expanded(child: IOSPanel(
+          options: {
+            'kind': 'settings', 'items': [for (final title in categories) title.tl],
+            'bottom': context.padding.bottom,
+          },
+          onEvent: (event, id) {
+            if (mounted && event == 'row' && id >= 0 && id < categories.length) {
+              context.to(() => _SettingsDetailPage(pageIndex: id));
+            }
+          },
+        )),
+      ]);
+    }
     return Material(
       child: Column(
         children: [

@@ -10,7 +10,7 @@ class NetworkSettings extends StatefulWidget {
 class _NetworkSettingsState extends State<NetworkSettings> {
   @override
   Widget build(BuildContext context) {
-    return SmoothCustomScrollView(
+    return _SettingsScroll(
       slivers: [
         SliverAppbar(title: Text("Network".tl)),
         _PopupWindowSetting(

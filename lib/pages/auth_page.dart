@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venera/components/ios_glass.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -43,7 +44,10 @@ class _AuthPageState extends State<AuthPage> {
               const SizedBox(height: 16),
               Text("Authentication Required".tl),
               const SizedBox(height: 16),
-              FilledButton(
+              if (useIOSGlass)
+                GlassControl(symbol: 'lock.open', label: "Continue".tl,
+                  text: "Continue".tl, width: 180, prominent: true, onPressed: auth)
+              else FilledButton(
                 onPressed: auth,
                 child: Text("Continue".tl),
               ),

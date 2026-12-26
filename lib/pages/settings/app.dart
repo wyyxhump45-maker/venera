@@ -10,7 +10,7 @@ class AppSettings extends StatefulWidget {
 class _AppSettingsState extends State<AppSettings> {
   @override
   Widget build(BuildContext context) {
-    return SmoothCustomScrollView(
+    return _SettingsScroll(
       slivers: [
         SliverAppbar(title: Text("App".tl)),
         _SettingPartTitle(

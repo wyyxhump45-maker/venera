@@ -101,6 +101,9 @@ class ListLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return const SizedBox(height: 80, child: Center(child: CircularProgressIndicator.adaptive()));
+    }
     return const SizedBox(
       width: double.infinity,
       height: 80,

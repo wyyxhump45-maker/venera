@@ -14,7 +14,7 @@ class DebugPageState extends State<DebugPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SmoothCustomScrollView(
+    return _SettingsScroll(
       slivers: [
         SliverAppbar(title: Text("Debug".tl)),
         _CallbackSetting(

@@ -19,6 +19,20 @@ class Select extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      return TextButton(
+        style: TextButton.styleFrom(minimumSize: Size(minWidth ?? 44, 44)),
+        onPressed: onTap == null || values.isEmpty ? null : () async {
+          final index = await chooseIOS(context, current ?? '', values, values.indexOf(current ?? ''));
+          if (context.mounted && index != null) onTap?.call(index);
+        },
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: Text(current ?? ' ', maxLines: 1, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 5),
+          const Icon(Icons.unfold_more_rounded, size: 17),
+        ]),
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: context.colorScheme.outlineVariant),
@@ -267,6 +281,17 @@ class OptionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useIOSGlass) {
+      final scheme = context.colorScheme;
+      return Semantics(selected: isSelected, child: TextButton(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(44, 36), padding: const EdgeInsets.symmetric(horizontal: 15),
+          foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+          backgroundColor: isSelected ? scheme.primary : scheme.onSurface.withValues(alpha: 0.07),
+        ),
+        onPressed: onTap, child: Text(text),
+      ));
+    }
     return AnimatedContainer(
       duration: _fastAnimationDuration,
       decoration: BoxDecoration(

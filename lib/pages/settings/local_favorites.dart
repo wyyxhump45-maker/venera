@@ -10,7 +10,7 @@ class LocalFavoritesSettings extends StatefulWidget {
 class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
   @override
   Widget build(BuildContext context) {
-    return SmoothCustomScrollView(
+    return _SettingsScroll(
       slivers: [
         SliverAppbar(title: Text("Local Favorites".tl)),
         _SwitchSetting(
